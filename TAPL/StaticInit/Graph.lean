@@ -59,10 +59,6 @@ structure DepGraph where
 def DepGraph.hasEdge (G : DepGraph) (u v : Node) : Prop :=
   ∃ e ∈ G.edges, e.src = u ∧ e.dst = v
 
-/-- Whether there is a direct edge of a specific kind from `u` to `v`. -/
-def DepGraph.hasEdgeOfKind (G : DepGraph) (u v : Node) (k : EdgeKind) : Prop :=
-  ∃ e ∈ G.edges, e.src = u ∧ e.dst = v ∧ e.kind = k
-
 /-- Mixed-edge reachability: `u` can reach `v` by following edges of any kind. -/
 inductive DepGraph.MixedReachable (G : DepGraph) : Node → Node → Prop where
   | refl (u : Node) : G.MixedReachable u u

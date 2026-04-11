@@ -1,8 +1,8 @@
 /-
 # Static Initialization Analysis — Path Lemmas
 
-`MixedReachable` and `MixedPath` combinators, happens-before path
-constructions within objects, and cycle-composition helpers.
+`MixedPath` combinators, happens-before path constructions within objects,
+and cycle-composition helpers.
 -/
 import TAPL.StaticInit.GraphMembership
 
@@ -60,16 +60,6 @@ lemma onMixedCycle_of_edge_and_path {G : DepGraph} {u v : Node}
     {path : List Node}
     (hPath : G.MixedPath v u path) :
     G.onMixedCycle u := ⟨v, path, hEdge, hPath⟩
-
-/-- Constructing a cycle from reachability and a back-edge. -/
-lemma onMixedCycle_of_reachable_and_back_edge {G : DepGraph} {u w : Node}
-    (hReach : G.MixedReachable u w) (hEdge : G.hasEdge w u) :
-    G.onMixedCycle u := by
-  cases hReach with
-  | refl => exact ⟨u, [], hEdge, .nil _⟩
-  | step _ v _ hFirst hRest =>
-    obtain ⟨path, hPath⟩ := (hRest.trans (.of_edge hEdge)).toPath
-    exact ⟨v, path, hFirst, hPath⟩
 
 /-! ## HB Path Lemmas -/
 
@@ -161,25 +151,5 @@ lemma hb_path_qualifier_to_prop (P : Program) (obj : ObjDecl) (hObj : obj ∈ P)
     rw [← hget]
     exact ((MixedReachable.of_edge hFirst).trans
       (idx_reachable_from_head P obj hObj p ps hProps i hi)).toPath
-
-/-- For two properties `prop₁`, `prop₂` in the same object with `prop₁` appearing
-    at an earlier index, there is a MixedReachable path from `prop₁` to `prop₂`. -/
-lemma hb_reachable_prop_to_prop (P : Program) (obj : ObjDecl) (hObj : obj ∈ P)
-    (prop₁ prop₂ : PropDecl)
-    (i j : Nat) (hij : i ≤ j)
-    (p : PropDecl) (ps : List PropDecl) (hProps : obj.props = p :: ps)
-    (hj : j < (p :: ps).length)
-    (hget₁ : (p :: ps)[i] = prop₁) (hget₂ : (p :: ps)[j] = prop₂) :
-    (buildGraph P).MixedReachable
-      (.property obj.name prop₁.name) (.property obj.name prop₂.name) := by
-  subst hget₁; subst hget₂
-  have hi : i < (p :: ps).length := by omega
-  induction hij with
-  | refl => exact .refl _
-  | @step j hij ih =>
-    have hj' : j < (p :: ps).length := by omega
-    have hEdge := hb_consecutive P obj hObj p ps hProps _ _
-      (zip_cons_mem_of_lt p ps j (by omega))
-    exact (ih hj').trans (.of_edge hEdge)
 
 end TAPL.StaticInit

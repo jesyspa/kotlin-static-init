@@ -43,7 +43,7 @@ namespace TAPL.StaticInit
 /-! ## uninitCount — Fuel Sufficiency Measure -/
 
 /-- The number of program-declared objects that are uninitialized in state `s`. -/
-def uninitCount (s : State) (P : Program) : Nat :=
+private def uninitCount (s : State) (P : Program) : Nat :=
   (P.objNames.filter (fun o => s.objState o == .uninitialized)).length
 
 private lemma filter_uninit_sublist_of_setObjState (s : State) (P : Program)

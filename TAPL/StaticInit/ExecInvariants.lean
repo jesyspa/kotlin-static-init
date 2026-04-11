@@ -39,11 +39,11 @@ lemma evalInit_nil (P : Program) (fuel : Nat) (s : State) :
     (v : Value) : (s.writeProperty o p v).store o p = some v := by
   simp [State.writeProperty, Function.update_self]
 
-lemma State.writeProperty_store_ne_obj (s : State) (o o' : ObjName) (p : PropName)
+@[simp] lemma State.writeProperty_store_ne_obj (s : State) (o o' : ObjName) (p : PropName)
     (v : Value) (h : o ≠ o') : (s.writeProperty o p v).store o' = s.store o' := by
   simp [State.writeProperty, Function.update_of_ne h.symm]
 
-lemma State.writeProperty_store_ne_prop (s : State) (o : ObjName) (p p' : PropName)
+@[simp] lemma State.writeProperty_store_ne_prop (s : State) (o : ObjName) (p p' : PropName)
     (v : Value) (h : p ≠ p') : (s.writeProperty o p v).store o p' = s.store o p' := by
   simp [State.writeProperty, Function.update_self, Function.update_of_ne h.symm]
 

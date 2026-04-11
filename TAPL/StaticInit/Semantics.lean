@@ -268,11 +268,4 @@ inductive Step (P : Program) : Config → StepEvent → Config → Prop where
           | .poison, _ => .poison | _, .poison => .poison
           | .proper, .proper => .proper) remaining :: rest⟩
 
-/-- Multi-step relation (reflexive-transitive closure with event list). -/
-inductive MultiStep (P : Program) : Config → List StepEvent → Config → Prop where
-  | refl (c : Config) : MultiStep P c [] c
-  | step (c₁ c₂ c₃ : Config) (evt : StepEvent) (evts : List StepEvent)
-      (h₁ : Step P c₁ evt c₂) (h₂ : MultiStep P c₂ evts c₃) :
-      MultiStep P c₁ (evt :: evts) c₃
-
 end TAPL.StaticInit

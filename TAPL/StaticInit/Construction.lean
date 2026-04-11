@@ -21,18 +21,9 @@ from the paper for the simplified case of objects with val properties.
   (i.e., an edge from `property O' q` to `property O pᵢ` with kind `access`)
 
 **May-happen-before edges** (lazy init triggers):
-- For each access edge targeting a property `O'.q` from a node in entity `O`,
-  where `O ≠ O'`: add `endInit O' → (first node in O with an outgoing access
-  to O')` with kind `mayHappenBefore`.
-  Simplified: `endInit O' → qualifier O` via `mayHappenBefore`.
-
-  Actually, the paper says: find the **first** node with an outgoing access edge
-  along the happens-before chain from `qualifier O`, and connect `endInit O'`
-  to the target of that access edge's enclosing entity's `endInit` node.
-
-  For our simplified model: if object `O` has any property that accesses
-  object `O'`, add `endInit O' →ₘ qualifier O` (may-happen-before), meaning
-  O' may be fully initialized before O starts.
+- For each distinct object `O'` that `O` accesses, add
+  `endInit O' →ₘ qualifier O` (may-happen-before), meaning O' may be
+  fully initialized before O starts its own initialization.
 -/
 import TAPL.StaticInit.Graph
 
