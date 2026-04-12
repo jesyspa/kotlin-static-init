@@ -5,10 +5,10 @@ Models how objects are lazily initialized at runtime using a small-step
 semantics with an explicit continuation stack.
 
 Key aspects:
-- Objects can be in three states: Uninitialized, Initializing, Initialized
+- Objects track initialization progress: uninitialized, initializing
+  (with a count of properties completed), or initialized
 - Accessing a property of an uninitialized object triggers its initialization
-- Accessing a property of an already-initializing object returns poison
-  (this is the "use before initialization" scenario)
+- Reading a property that hasn't been written yet produces a poison read
 - Within an object, properties are initialized in declaration order
 
 The continuation stack makes the call structure explicit, which simplifies
@@ -20,48 +20,55 @@ import TAPL.StaticInit.Defs
 
 namespace TAPL.StaticInit
 
-/-- Initialization state of an object. -/
-inductive ObjState where
+/-- Initialization progress of an object.
+    Objects start uninitialized, transition to initializing (tracking how many
+    properties have been written), and finally become initialized. -/
+inductive ObjInitState where
   | uninitialized
-  | initializing
+  | initializing (propsCompleted : Nat)
   | initialized
   deriving DecidableEq, Repr
 
-/-- A value is either a proper value or a poison (zero/null) value read from
-    an uninitialized property. -/
-inductive Value where
-  | proper
-  | poison
-  deriving DecidableEq, Repr
-
-/-- Combine two values: poison if either is poison, proper if both are proper. -/
-def Value.combine : Value → Value → Value
-  | .poison, _ => .poison
-  | _, .poison => .poison
-  | .proper, .proper => .proper
-
-/-- Global state during program initialization. -/
+/-- Global state during program initialization.
+    Tracks only the initialization progress of each object — we do not track
+    property values since the analysis only needs to identify reads of
+    not-yet-written properties. -/
 structure State where
   /-- Initialization state of each object. -/
-  objState : Nat → ObjState
-  /-- The store: maps (object index, property index) to a value, or `none` if
-      the property slot has not yet been written. -/
-  store : Nat → Nat → Option Value
+  initState : Nat → ObjInitState
 
-/-- The initial state: all objects uninitialized, all property slots empty. -/
+/-- The initial state: all objects uninitialized. -/
 def State.initial : State where
-  objState := fun _ => .uninitialized
-  store := fun _ _ => none
+  initState := fun _ => .uninitialized
 
-/-- Update the object state for a single object. -/
-def State.setObjState (s : State) (o : Nat) (st : ObjState) : State :=
-  { s with objState := Function.update s.objState o st }
+/-- Begin initializing an object (set to initializing with 0 properties done). -/
+def State.beginInit (s : State) (o : Nat) : State :=
+  { s with initState := Function.update s.initState o (.initializing 0) }
 
-/-- Write a value to a property slot. -/
-def State.writeProperty (s : State) (o : Nat) (p : Nat) (v : Value) :
-    State :=
-  { s with
-    store := Function.update s.store o (Function.update (s.store o) p (some v)) }
+/-- Advance initialization progress: mark property `p` as written.
+    Sets `propsCompleted` to `p + 1`. -/
+def State.advanceInit (s : State) (o : Nat) (p : Nat) : State :=
+  { s with initState := Function.update s.initState o (.initializing (p + 1)) }
+
+/-- Mark an object as fully initialized. -/
+def State.finishInit (s : State) (o : Nat) : State :=
+  { s with initState := Function.update s.initState o .initialized }
+
+/-- Whether property `p` of object `o` has been written.
+    A property is written if the object is initialized, or is initializing
+    with `propsCompleted > p`. -/
+def State.propertyWritten (s : State) (o : Nat) (p : Nat) : Prop :=
+  match s.initState o with
+  | .initializing k => p < k
+  | .initialized => True
+  | .uninitialized => False
+
+instance : Decidable (State.propertyWritten s o p) := by
+  simp only [State.propertyWritten]
+  cases s.initState o with
+  | uninitialized => exact .isFalse not_false
+  | initializing k => exact Nat.decLt p k
+  | initialized => exact .isTrue trivial
 
 /-! ## Continuation Stack
 
@@ -77,14 +84,12 @@ inductive Frame where
   /-- Initialize the remaining properties of object `o`, starting at property
       index `nextIdx`, then mark it as `initialized`. -/
   | initObj (o : Nat) (nextIdx : Nat) (remaining : List PropDecl)
-  /-- Evaluate the accesses in a property initializer, write the result to
-      property `o[p]`, then continue with the remaining properties of `o`
-      starting at `nextIdx`.
-      `accesses` is the list of dependencies not yet resolved.
-      `val` accumulates the result: `proper` if all reads so far are proper,
-      `poison` if any read returned a poison value. -/
-  | evalAndWrite (o : Nat) (p : Nat) (accesses : List PropAccess)
-      (val : Value) (nextIdx : Nat) (remaining : List PropDecl)
+  /-- Evaluate the accesses in a property initializer for property `o[propIdx]`,
+      then advance the init progress and continue with the remaining properties
+      of `o` starting at `nextIdx`.
+      `accesses` is the list of dependencies not yet resolved. -/
+  | eval (o : Nat) (propIdx : Nat) (accesses : List PropAccess)
+      (nextIdx : Nat) (remaining : List PropDecl)
   deriving DecidableEq, Repr
 
 /-- A configuration is a state plus a continuation stack. -/
@@ -109,7 +114,7 @@ inductive StepEvent where
   /-- Property `o[p]` was read with a proper value. -/
   | properRead (o : Nat) (p : Nat)
   /-- Object `o` was already initializing/initialized when triggered. -/
-  | triggerSkip (o : Nat) (st : ObjState)
+  | triggerSkip (o : Nat)
   deriving DecidableEq, Repr
 
 /-- An initialization order is a permutation of the program's object indices. -/
@@ -126,64 +131,64 @@ def initConfig (ord : InitOrder P) : Config :=
 /-- The small-step transition relation. -/
 inductive Step (P : Program) : Config → StepEvent → Config → Prop where
   | triggerUninit (s : State) (o : Nat) (obj : ObjDecl) (rest : List Frame)
-      (hUninit : s.objState o = .uninitialized)
+      (hUninit : s.initState o = .uninitialized)
       (hFind : P[o]? = some obj) :
       Step P ⟨s, .trigger o :: rest⟩ (.beginInit o)
-        ⟨s.setObjState o .initializing, .initObj o 0 obj.props :: rest⟩
+        ⟨s.beginInit o, .initObj o 0 obj.props :: rest⟩
 
   | triggerUninitUnknown (s : State) (o : Nat) (rest : List Frame)
-      (hUninit : s.objState o = .uninitialized)
+      (hUninit : s.initState o = .uninitialized)
       (hFind : P[o]? = none) :
       Step P ⟨s, .trigger o :: rest⟩ (.beginInit o)
-        ⟨(s.setObjState o .initializing).setObjState o .initialized, rest⟩
+        ⟨(s.beginInit o).finishInit o, rest⟩
 
-  | triggerSkip (s : State) (o : Nat) (st : ObjState) (rest : List Frame)
-      (hNotUninit : s.objState o = st) (hSt : st ≠ .uninitialized) :
-      Step P ⟨s, .trigger o :: rest⟩ (.triggerSkip o st)
+  | triggerSkip (s : State) (o : Nat) (rest : List Frame)
+      (hNotUninit : s.initState o ≠ .uninitialized) :
+      Step P ⟨s, .trigger o :: rest⟩ (.triggerSkip o)
         ⟨s, rest⟩
 
   | initObjCons (s : State) (o : Nat) (nextIdx : Nat) (prop : PropDecl)
       (remaining : List PropDecl) (rest : List Frame) :
       Step P ⟨s, .initObj o nextIdx (prop :: remaining) :: rest⟩ .silent
-        ⟨s, .evalAndWrite o nextIdx prop.init .proper (nextIdx + 1) remaining :: rest⟩
+        ⟨s, .eval o nextIdx prop.init (nextIdx + 1) remaining :: rest⟩
 
   | initObjDone (s : State) (o : Nat) (nextIdx : Nat) (rest : List Frame) :
       Step P ⟨s, .initObj o nextIdx [] :: rest⟩ (.endInit o)
-        ⟨s.setObjState o .initialized, rest⟩
+        ⟨s.finishInit o, rest⟩
 
-  | evalDone (s : State) (o : Nat) (p : Nat) (v : Value)
+  | evalDone (s : State) (o : Nat) (propIdx : Nat)
       (nextIdx : Nat) (remaining : List PropDecl) (rest : List Frame) :
-      Step P ⟨s, .evalAndWrite o p [] v nextIdx remaining :: rest⟩ .silent
-        ⟨s.writeProperty o p v, .initObj o nextIdx remaining :: rest⟩
+      Step P ⟨s, .eval o propIdx [] nextIdx remaining :: rest⟩ .silent
+        ⟨s.advanceInit o propIdx, .initObj o nextIdx remaining :: rest⟩
 
-  | evalAccessTrigger (s : State) (o : Nat) (p : Nat)
+  | evalAccessTrigger (s : State) (o : Nat) (propIdx : Nat)
       (o' : Nat) (p' : Nat) (restAccesses : List PropAccess)
-      (v : Value) (nextIdx : Nat) (remaining : List PropDecl)
+      (nextIdx : Nat) (remaining : List PropDecl)
       (rest : List Frame)
-      (hUninit : s.objState o' = .uninitialized) :
-      Step P ⟨s, .evalAndWrite o p ((o', p') :: restAccesses) v nextIdx remaining :: rest⟩
+      (hUninit : s.initState o' = .uninitialized) :
+      Step P ⟨s, .eval o propIdx ((o', p') :: restAccesses) nextIdx remaining :: rest⟩
         .silent
-        ⟨s, .trigger o' :: .evalAndWrite o p ((o', p') :: restAccesses) v nextIdx remaining :: rest⟩
+        ⟨s, .trigger o' :: .eval o propIdx ((o', p') :: restAccesses) nextIdx remaining :: rest⟩
 
-  | evalAccessPoison (s : State) (o : Nat) (p : Nat)
+  | evalAccessPoison (s : State) (o : Nat) (propIdx : Nat)
       (o' : Nat) (p' : Nat) (restAccesses : List PropAccess)
-      (v : Value) (nextIdx : Nat) (remaining : List PropDecl)
+      (nextIdx : Nat) (remaining : List PropDecl)
       (rest : List Frame)
-      (hNotUninit : s.objState o' ≠ .uninitialized)
-      (hStore : s.store o' p' = none) :
-      Step P ⟨s, .evalAndWrite o p ((o', p') :: restAccesses) v nextIdx remaining :: rest⟩
+      (hNotUninit : s.initState o' ≠ .uninitialized)
+      (hNotWritten : ¬ s.propertyWritten o' p') :
+      Step P ⟨s, .eval o propIdx ((o', p') :: restAccesses) nextIdx remaining :: rest⟩
         (.poisonRead o' p')
-        ⟨s, .evalAndWrite o p restAccesses .poison nextIdx remaining :: rest⟩
+        ⟨s, .eval o propIdx restAccesses nextIdx remaining :: rest⟩
 
-  | evalAccessProper (s : State) (o : Nat) (p : Nat)
-      (o' : Nat) (p' : Nat) (rv : Value) (restAccesses : List PropAccess)
-      (v : Value) (nextIdx : Nat) (remaining : List PropDecl)
+  | evalAccessProper (s : State) (o : Nat) (propIdx : Nat)
+      (o' : Nat) (p' : Nat) (restAccesses : List PropAccess)
+      (nextIdx : Nat) (remaining : List PropDecl)
       (rest : List Frame)
-      (hNotUninit : s.objState o' ≠ .uninitialized)
-      (hStore : s.store o' p' = some rv) :
-      Step P ⟨s, .evalAndWrite o p ((o', p') :: restAccesses) v nextIdx remaining :: rest⟩
+      (hNotUninit : s.initState o' ≠ .uninitialized)
+      (hWritten : s.propertyWritten o' p') :
+      Step P ⟨s, .eval o propIdx ((o', p') :: restAccesses) nextIdx remaining :: rest⟩
         (.properRead o' p')
-        ⟨s, .evalAndWrite o p restAccesses (v.combine rv) nextIdx remaining :: rest⟩
+        ⟨s, .eval o propIdx restAccesses nextIdx remaining :: rest⟩
 
 /-! ## Multi-Step Relation -/
 

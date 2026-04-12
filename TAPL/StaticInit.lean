@@ -12,5 +12,6 @@ import TAPL.StaticInit.Graph.PathLemmas
 import TAPL.StaticInit.Graph.TriggerCycleBridge
 import TAPL.StaticInit.Agreement.SmallBig
 import TAPL.StaticInit.Agreement.InterpBig
+import TAPL.StaticInit.Agreement.Totality
 import TAPL.StaticInit.Agreement.Analysis
 import TAPL.StaticInit.Examples

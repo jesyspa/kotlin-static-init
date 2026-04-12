@@ -23,12 +23,7 @@ theorem triggerInitT_state (P : Program) (fuel : Nat) (s : State) (o : Nat) :
 
 theorem evalInitT_state (P : Program) (fuel : Nat) (s : State)
     (accs : List PropAccess) :
-    (evalInitT P fuel s accs).1 = (evalInit P fuel s accs).1 := by
-  simp [evalInit]
-
-theorem evalInitT_value (P : Program) (fuel : Nat) (s : State)
-    (accs : List PropAccess) :
-    (evalInitT P fuel s accs).2.1 = (evalInit P fuel s accs).2 := by
+    (evalInitT P fuel s accs).1 = evalInit P fuel s accs := by
   simp [evalInit]
 
 theorem initPropsT_state (P : Program) (fuel : Nat) (s : State) (o : Nat)
@@ -43,7 +38,7 @@ theorem initPropsT_state (P : Program) (fuel : Nat) (s : State) (o : Nat)
 theorem beginInit_was_uninitialized (P : Program) (fuel : Nat) (s : State) (o : Nat)
     (o' : Nat)
     (h_begin : .beginInit o' ∈ (triggerInitT P fuel s o).2) :
-    s.objState o' = .uninitialized := by
+    s.initState o' = .uninitialized := by
   sorry
 
 /-- `poisonReads` distributes over append. -/
@@ -67,7 +62,7 @@ private theorem poisonRead_source_ind (P : Program) (fuel : Nat) :
     (∀ s accs o p oCtx (objCtx : ObjDecl) (propIdx : Nat) (propCtx : PropDecl),
       P[oCtx]? = some objCtx → objCtx.props[propIdx]? = some propCtx →
       accs = propCtx.init →
-      (o, p) ∈ (evalInitT P fuel s accs).2.2.poisonReads →
+      (o, p) ∈ (evalInitT P fuel s accs).2.poisonReads →
       ∃ (ok : Nat) (qk : Nat), (∃ (obj : ObjDecl), P[ok]? = some obj ∧
         ∃ (pd : PropDecl), obj.props[qk]? = some pd ∧
         (o, p) ∈ pd.init) ∧
@@ -94,7 +89,7 @@ private theorem beginInit_source_ind (P : Program) (fuel : Nat) :
     (∀ s accs o oCtx (objCtx : ObjDecl) (propIdx : Nat) (propCtx : PropDecl),
       P[oCtx]? = some objCtx → objCtx.props[propIdx]? = some propCtx →
       accs = propCtx.init →
-      .beginInit o ∈ (evalInitT P fuel s accs).2.2 →
+      .beginInit o ∈ (evalInitT P fuel s accs).2 →
       o = oCtx ∨ transitivelyTriggers P oCtx o) ∧
     -- Part 3: initPropsT
     (∀ s oCtx nextIdx props o (objCtx : ObjDecl),

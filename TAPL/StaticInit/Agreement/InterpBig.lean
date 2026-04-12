@@ -24,9 +24,7 @@ theorem triggerInit_satisfies_TriggerInit (P : Program) (fuel : Nat)
 /-- The interpreter result for `evalInit` satisfies `EvalInit`. -/
 theorem evalInit_satisfies_EvalInit (P : Program) (fuel : Nat)
     (s : State) (accs : List PropAccess) :
-    EvalInit P s accs
-      (evalInit P (fuel + 1) s accs).1
-      (evalInit P (fuel + 1) s accs).2 := by
+    EvalInit P s accs (evalInit P (fuel + 1) s accs) := by
   sorry
 
 /-- The interpreter result for `initProps` satisfies `InitProps`. -/
@@ -49,9 +47,8 @@ theorem TriggerInit_determines_triggerInit (P : Program) (s s' : State)
 
 /-- `EvalInit` determines the interpreter result. -/
 theorem EvalInit_determines_evalInit (P : Program) (s s' : State)
-    (accs : List PropAccess) (v : Value)
-    (h : EvalInit P s accs s' v) :
-    ∃ fuel, evalInit P fuel s accs = (s', v) := by
+    (accs : List PropAccess) (h : EvalInit P s accs s') :
+    ∃ fuel, evalInit P fuel s accs = s' := by
   sorry
 
 /-- `InitProps` determines the interpreter result. -/

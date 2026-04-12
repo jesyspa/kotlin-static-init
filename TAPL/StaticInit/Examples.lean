@@ -194,6 +194,11 @@ object A { val a = B.b }
 object B { val b = C.c }
 object C { val c = B.b }
 ```
+
+In the simplified model (no value tracking), the poison read
+`(1, 0)` is detected: C reads B.b before it's been written.
+Note: we do not track poison value propagation — only direct
+reads of unwritten properties.
 -/
 
 def exPropagationProg : Program := prog[
@@ -203,9 +208,6 @@ def exPropagationProg : Program := prog[
 ]
 
 example : exPropagationProg.poisonReadsFor [0, 1, 2] = [(1, 0)] := by
-  native_decide
-
-example : (exPropagationProg.stateFor [0, 1, 2]).store 0 0 = some .poison := by
   native_decide
 
 end TAPL.StaticInit
