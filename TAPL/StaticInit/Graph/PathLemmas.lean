@@ -63,20 +63,40 @@ lemma onMixedCycle_of_edge_and_path {G : DepGraph} {u v : Node}
 
 /-! ## HB Path Lemmas -/
 
-/-- There is a MixedPath from `(.qualifier objIdx)` to `(.endInit objIdx)`. -/
-lemma hb_path_qualifier_to_endInit (P : Program) (objIdx : Nat) (obj : ObjDecl)
-    (hObj : P[objIdx]? = some obj) :
-    ∃ path, (buildGraph P).MixedPath
-      (.qualifier objIdx) (.endInit objIdx) path := by
-  sorry
-
 /-- For any property index in an object, there is a path from that property to
     `(.endInit objIdx)`. -/
 lemma hb_path_prop_to_endInit (P : Program) (objIdx : Nat) (obj : ObjDecl)
     (hObj : P[objIdx]? = some obj) (propIdx : Nat) (hProp : propIdx < obj.props.length) :
     ∃ path, (buildGraph P).MixedPath
       (.property objIdx propIdx) (.endInit objIdx) path := by
-  sorry
+  obtain ⟨k, hk⟩ : ∃ k, obj.props.length = propIdx + 1 + k :=
+    ⟨obj.props.length - propIdx - 1, by omega⟩
+  induction k generalizing propIdx with
+  | zero =>
+    have h_eq : propIdx = obj.props.length - 1 := by omega
+    subst h_eq
+    exact ⟨[.endInit objIdx],
+      .cons _ _ _ _ (hb_last_endInit P objIdx obj hObj (by omega)) (.nil _)⟩
+  | succ n ih =>
+    have hNext : propIdx + 1 < obj.props.length := by omega
+    obtain ⟨path, hPath⟩ := ih (propIdx + 1) hNext (by omega)
+    exact ⟨.property objIdx (propIdx + 1) :: path,
+      .cons _ _ _ _ (hb_consecutive P objIdx obj hObj propIdx hNext) hPath⟩
+
+/-- There is a MixedPath from `(.qualifier objIdx)` to `(.endInit objIdx)`. -/
+lemma hb_path_qualifier_to_endInit (P : Program) (objIdx : Nat) (obj : ObjDecl)
+    (hObj : P[objIdx]? = some obj) :
+    ∃ path, (buildGraph P).MixedPath
+      (.qualifier objIdx) (.endInit objIdx) path := by
+  cases h : obj.props with
+  | nil =>
+    exact ⟨[.endInit objIdx],
+      .cons _ _ _ _ (hb_qualifier_endInit_empty P objIdx obj hObj h) (.nil _)⟩
+  | cons _ _ =>
+    have h0 : 0 < obj.props.length := by rw [h]; simp
+    obtain ⟨path, hPath⟩ := hb_path_prop_to_endInit P objIdx obj hObj 0 h0
+    exact ⟨.property objIdx 0 :: path,
+      .cons _ _ _ _ (hb_qualifier_first P objIdx obj hObj h0) hPath⟩
 
 /-- For any property index in an object, there is a path from `(.qualifier objIdx)`
     to that property. -/
@@ -84,6 +104,13 @@ lemma hb_path_qualifier_to_prop (P : Program) (objIdx : Nat) (obj : ObjDecl)
     (hObj : P[objIdx]? = some obj) (propIdx : Nat) (hProp : propIdx < obj.props.length) :
     ∃ path, (buildGraph P).MixedPath
       (.qualifier objIdx) (.property objIdx propIdx) path := by
-  sorry
+  induction propIdx with
+  | zero =>
+    exact ⟨[.property objIdx 0],
+      .cons _ _ _ _ (hb_qualifier_first P objIdx obj hObj hProp) (.nil _)⟩
+  | succ n ih =>
+    obtain ⟨path, hPath⟩ := ih (by omega)
+    exact ⟨path ++ [.property objIdx (n + 1)],
+      hPath.append (.cons _ _ _ _ (hb_consecutive P objIdx obj hObj n hProp) (.nil _))⟩
 
 end TAPL.StaticInit
