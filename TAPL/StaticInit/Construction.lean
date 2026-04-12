@@ -6,80 +6,80 @@ from the paper for the simplified case of objects with val properties.
 
 ## Construction Rules (for objects)
 
-**Nodes**: For each object `O` with properties `p₁, ..., pₙ`:
-- Add `qualifier O`
-- Add `property O pᵢ` for each `i`
-- Add `endInit O`
+**Nodes**: For each object at index `i` with `n` properties:
+- Add `qualifier i`
+- Add `property i j` for each `j ∈ [0, n)`
+- Add `endInit i`
 
 **Happens-before edges** (declaration order within an object):
-- `qualifier O → property O p₁`
-- `property O pᵢ → property O pᵢ₊₁`
-- `property O pₙ → endInit O`
+- `qualifier i → property i 0`
+- `property i j → property i (j+1)`
+- `property i (n-1) → endInit i`
 
 **Access edges** (from the paper: "the information from v flows to u"):
-- If `O.pᵢ`'s initializer accesses `O'.q`, add `property O pᵢ ← property O' q`
-  (i.e., an edge from `property O' q` to `property O pᵢ` with kind `access`)
+- If object `i`'s property `j`'s initializer accesses object `i'`'s property `j'`,
+  add `property i' j' → property i j` (access edge)
 
 **May-happen-before edges** (lazy init triggers):
-- For each distinct object `O'` that `O` accesses, add
-  `endInit O' →ₘ qualifier O` (may-happen-before), meaning O' may be
-  fully initialized before O starts its own initialization.
+- For each distinct object `i'` that object `i` accesses, add
+  `endInit i' →ₘ qualifier i` (may-happen-before)
 -/
 import TAPL.StaticInit.Graph
 
 namespace TAPL.StaticInit
 
-/-- Build the nodes for a single object declaration. -/
-def buildObjNodes (obj : ObjDecl) : List Node :=
-  [.qualifier obj.name] ++
-  obj.props.map (.property obj.name ·.name) ++
-  [.endInit obj.name]
+/-- Build the nodes for a single object declaration at index `objIdx`. -/
+def buildObjNodes (objIdx : Nat) (obj : ObjDecl) : List Node :=
+  [.qualifier objIdx] ++
+  (List.range obj.props.length).map (.property objIdx ·) ++
+  [.endInit objIdx]
 
 /-- Build the happens-before edges for declaration order within an object. -/
-def buildHBEdges (obj : ObjDecl) : List Edge :=
-  match obj.props with
-  | [] => [{ src := .qualifier obj.name, dst := .endInit obj.name,
+def buildHBEdges (objIdx : Nat) (obj : ObjDecl) : List Edge :=
+  match obj.props.length with
+  | 0 => [{ src := .qualifier objIdx, dst := .endInit objIdx,
              kind := .happensBefore }]
-  | p :: ps =>
-    let first := { src := .qualifier obj.name,
-                   dst := .property obj.name p.name,
+  | n + 1 =>
+    let first := { src := .qualifier objIdx,
+                   dst := .property objIdx 0,
                    kind := .happensBefore }
-    let chain := (p :: ps).zip ps |>.map fun (a, b) =>
-      { src := .property obj.name a.name,
-        dst := .property obj.name b.name,
+    let chain := (List.range n).map fun i =>
+      { src := .property objIdx i,
+        dst := .property objIdx (i + 1),
         kind := .happensBefore }
-    let last := { src := .property obj.name ((p :: ps).getLast (by simp)).name,
-                  dst := .endInit obj.name,
+    let last := { src := .property objIdx n,
+                  dst := .endInit objIdx,
                   kind := .happensBefore }
     [first] ++ chain ++ [last]
 
-/-- Build the access edges for a single object: for each property whose
-    initializer references another object's property, add an access edge
-    from the referenced property to the current property. -/
-def buildAccessEdges (obj : ObjDecl) : List Edge :=
-  obj.props.flatMap fun prop =>
+/-- Build the access edges for a single object at index `objIdx`: for each
+    property whose initializer references another object's property, add an
+    access edge from the referenced property to the current property. -/
+def buildAccessEdges (objIdx : Nat) (obj : ObjDecl) : List Edge :=
+  obj.props.zipIdx.flatMap fun (prop, propIdx) =>
     prop.init.map fun (tgtObj, tgtProp) =>
       { src := .property tgtObj tgtProp,
-        dst := .property obj.name prop.name,
+        dst := .property objIdx propIdx,
         kind := .access }
 
 /-- Compute cross-object dependencies: which objects does `obj` depend on? -/
-def crossObjectDeps (obj : ObjDecl) : List ObjName :=
-  obj.crossAccesses.map (·.2.1)
+def crossObjectDeps (objIdx : Nat) (obj : ObjDecl) : List Nat :=
+  (obj.crossAccesses objIdx).map (·.2.1)
 
-/-- Build the may-happen-before edges for an object.
-    For each object `O'` that `obj` accesses, add an edge
-    `endInit O' → qualifier obj.name` (may-happen-before).
-    This models the fact that O' may be fully initialized before obj starts. -/
-def buildMHBEdges (obj : ObjDecl) : List Edge :=
-  (crossObjectDeps obj).map fun dep =>
+/-- Build the may-happen-before edges for an object at index `objIdx`.
+    For each object `dep` that `obj` accesses, add an edge
+    `endInit dep → qualifier objIdx` (may-happen-before). -/
+def buildMHBEdges (objIdx : Nat) (obj : ObjDecl) : List Edge :=
+  (crossObjectDeps objIdx obj).map fun dep =>
     { src := .endInit dep,
-      dst := .qualifier obj.name,
+      dst := .qualifier objIdx,
       kind := .mayHappenBefore }
 
 /-- Build the complete dependency graph for a program. -/
 def buildGraph (P : Program) : DepGraph where
-  nodes := P.flatMap buildObjNodes
-  edges := P.flatMap buildHBEdges ++ P.flatMap buildAccessEdges ++ P.flatMap buildMHBEdges
+  nodes := P.zipIdx.flatMap fun (obj, i) => buildObjNodes i obj
+  edges := P.zipIdx.flatMap (fun (obj, i) => buildHBEdges i obj) ++
+           P.zipIdx.flatMap (fun (obj, i) => buildAccessEdges i obj) ++
+           P.zipIdx.flatMap (fun (obj, i) => buildMHBEdges i obj)
 
 end TAPL.StaticInit

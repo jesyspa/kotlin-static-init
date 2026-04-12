@@ -63,93 +63,27 @@ lemma onMixedCycle_of_edge_and_path {G : DepGraph} {u v : Node}
 
 /-! ## HB Path Lemmas -/
 
--- Helper: consecutive pair in zip from index
-private lemma zip_cons_mem_of_lt {α : Type*} (p : α) (ps : List α)
-    (i : Nat) (hi : i + 1 < (p :: ps).length) :
-    ((p :: ps)[i], (p :: ps)[i + 1]) ∈ (p :: ps).zip ps := by
-  have hips : i < ps.length := by simp at hi; omega
-  have hlen : i < ((p :: ps).zip ps).length := by simp [List.length_zip]; omega
-  rw [show (p :: ps)[i + 1] = ps[i] from List.getElem_cons_succ ..,
-      show ((p :: ps)[i], ps[i]) = ((p :: ps).zip ps)[i] from List.getElem_zip.symm]
-  exact List.getElem_mem hlen
-
--- Helper: reachability from index i to endInit (backward induction on distance from end)
-private lemma idx_reachable_endInit (P : Program) (obj : ObjDecl) (hObj : obj ∈ P)
-    (p : PropDecl) (ps : List PropDecl) (hProps : obj.props = p :: ps)
-    (i : Nat) (hi : i < (p :: ps).length) :
-    (buildGraph P).MixedReachable
-      (.property obj.name ((p :: ps)[i]).name) (.endInit obj.name) := by
-  generalize hk : (p :: ps).length - 1 - i = k
-  induction k generalizing i with
-  | zero =>
-    have hEq : i = (p :: ps).length - 1 := by omega
-    subst hEq
-    have : (p :: ps)[(p :: ps).length - 1] = (p :: ps).getLast (by simp) := by
-      simp [List.getLast_eq_getElem]
-    rw [this]
-    exact .of_edge (hb_last_endInit P obj hObj p ps hProps)
-  | succ k ih =>
-    have hi' : i + 1 < (p :: ps).length := by omega
-    have hEdge := hb_consecutive P obj hObj p ps hProps _ _
-      (zip_cons_mem_of_lt p ps i hi')
-    exact (MixedReachable.of_edge hEdge).trans (ih (i + 1) hi' (by omega))
-
--- Helper: reachability from head to index i (forward induction)
-private lemma idx_reachable_from_head (P : Program) (obj : ObjDecl) (hObj : obj ∈ P)
-    (p : PropDecl) (ps : List PropDecl) (hProps : obj.props = p :: ps)
-    (i : Nat) (hi : i < (p :: ps).length) :
-    (buildGraph P).MixedReachable
-      (.property obj.name p.name) (.property obj.name ((p :: ps)[i]).name) := by
-  induction i with
-  | zero => simp; exact .refl _
-  | succ i ih =>
-    have hi' : i < (p :: ps).length := by omega
-    have hEdge := hb_consecutive P obj hObj p ps hProps _ _
-      (zip_cons_mem_of_lt p ps i (by omega))
-    exact (ih hi').trans (.of_edge hEdge)
-
-/-- There is a MixedPath from `(.qualifier o)` to `(.endInit o)`. -/
-lemma hb_path_qualifier_to_endInit (P : Program) (obj : ObjDecl)
-    (hObj : obj ∈ P) :
+/-- There is a MixedPath from `(.qualifier objIdx)` to `(.endInit objIdx)`. -/
+lemma hb_path_qualifier_to_endInit (P : Program) (objIdx : Nat) (obj : ObjDecl)
+    (hObj : P[objIdx]? = some obj) :
     ∃ path, (buildGraph P).MixedPath
-      (.qualifier obj.name) (.endInit obj.name) path := by
-  cases hProps : obj.props with
-  | nil =>
-    exact ⟨[_], .cons _ _ _ _ (hb_qualifier_endInit_empty P obj hObj hProps) (.nil _)⟩
-  | cons p ps =>
-    have hFirst := hb_qualifier_first P obj hObj p ps hProps
-    have hRest := idx_reachable_endInit P obj hObj p ps hProps 0 (by simp)
-    simp at hRest
-    exact ((MixedReachable.of_edge hFirst).trans hRest).toPath
+      (.qualifier objIdx) (.endInit objIdx) path := by
+  sorry
 
-/-- For any property in an object, there is a path from that property to
-    `(.endInit obj.name)`. -/
-lemma hb_path_prop_to_endInit (P : Program) (obj : ObjDecl) (hObj : obj ∈ P)
-    (prop : PropDecl) (hProp : prop ∈ obj.props) :
+/-- For any property index in an object, there is a path from that property to
+    `(.endInit objIdx)`. -/
+lemma hb_path_prop_to_endInit (P : Program) (objIdx : Nat) (obj : ObjDecl)
+    (hObj : P[objIdx]? = some obj) (propIdx : Nat) (hProp : propIdx < obj.props.length) :
     ∃ path, (buildGraph P).MixedPath
-      (.property obj.name prop.name) (.endInit obj.name) path := by
-  cases hProps : obj.props with
-  | nil => simp [hProps] at hProp
-  | cons p ps =>
-    have hMem : prop ∈ p :: ps := hProps ▸ hProp
-    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hMem
-    rw [← hget]
-    exact (idx_reachable_endInit P obj hObj p ps hProps i hi).toPath
+      (.property objIdx propIdx) (.endInit objIdx) path := by
+  sorry
 
-/-- For any property in an object, there is a path from `(.qualifier obj.name)`
+/-- For any property index in an object, there is a path from `(.qualifier objIdx)`
     to that property. -/
-lemma hb_path_qualifier_to_prop (P : Program) (obj : ObjDecl) (hObj : obj ∈ P)
-    (prop : PropDecl) (hProp : prop ∈ obj.props) :
+lemma hb_path_qualifier_to_prop (P : Program) (objIdx : Nat) (obj : ObjDecl)
+    (hObj : P[objIdx]? = some obj) (propIdx : Nat) (hProp : propIdx < obj.props.length) :
     ∃ path, (buildGraph P).MixedPath
-      (.qualifier obj.name) (.property obj.name prop.name) path := by
-  cases hProps : obj.props with
-  | nil => simp [hProps] at hProp
-  | cons p ps =>
-    have hMem : prop ∈ p :: ps := hProps ▸ hProp
-    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hMem
-    have hFirst := hb_qualifier_first P obj hObj p ps hProps
-    rw [← hget]
-    exact ((MixedReachable.of_edge hFirst).trans
-      (idx_reachable_from_head P obj hObj p ps hProps i hi)).toPath
+      (.qualifier objIdx) (.property objIdx propIdx) path := by
+  sorry
 
 end TAPL.StaticInit

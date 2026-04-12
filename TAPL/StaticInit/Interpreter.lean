@@ -40,7 +40,7 @@ mutual
       (s'', v)
 
   /-- Trigger initialization of object `o` if it hasn't started yet. -/
-  def triggerInit (P : Program) (fuel : Nat) (s : State) (o : ObjName) :
+  def triggerInit (P : Program) (fuel : Nat) (s : State) (o : Nat) :
       State :=
     match fuel with
     | 0 => s
@@ -48,21 +48,22 @@ mutual
       match s.objState o with
       | .uninitialized =>
         let s := s.setObjState o .initializing
-        let s := match P.findObj o with
+        let s := match P[o]? with
           | none => s
-          | some obj => initProps P fuel s o obj.props
+          | some obj => initProps P fuel s o 0 obj.props
         s.setObjState o .initialized
       | .initializing => s
       | .initialized => s
 
-  /-- Initialize a list of properties of object `o` in order. -/
-  def initProps (P : Program) (fuel : Nat) (s : State) (o : ObjName) :
-      List PropDecl → State
+  /-- Initialize a list of properties of object `o` in order, starting
+      at property index `nextIdx`. -/
+  def initProps (P : Program) (fuel : Nat) (s : State) (o : Nat)
+      (nextIdx : Nat) : List PropDecl → State
     | [] => s
     | prop :: rest =>
       let (s', v) := evalInit P fuel s prop.init
-      let s' := s'.writeProperty o prop.name v
-      initProps P fuel s' o rest
+      let s' := s'.writeProperty o nextIdx v
+      initProps P fuel s' o (nextIdx + 1) rest
 end
 
 /-! ## Traced Interpreter
@@ -73,11 +74,11 @@ small-step semantics. -/
 /-- An execution trace is a list of step events. -/
 abbrev Trace := List StepEvent
 
-/-- Default reads in a trace: pairs `(o, p)` where `o.p` was read from
+/-- Poison reads in a trace: pairs `(o, p)` where `o[p]` was read from
     an unwritten slot. -/
-def Trace.defaultReads (tr : Trace) : List (ObjName × PropName) :=
+def Trace.poisonReads (tr : Trace) : List (Nat × Nat) :=
   tr.filterMap fun
-    | .defaultRead o p => some (o, p)
+    | .poisonRead o p => some (o, p)
     | _ => none
 
 mutual
@@ -93,7 +94,7 @@ mutual
         | some v => v
         | none => .poison
       let evt := match storeVal with
-        | none => StepEvent.defaultRead o p
+        | none => StepEvent.poisonRead o p
         | some _ => StepEvent.properRead o p
       let (s'', restVal, tr₂) := evalInitT P fuel s' rest
       let v := match readVal, restVal with
@@ -103,7 +104,7 @@ mutual
       (s'', v, tr₁ ++ [evt] ++ tr₂)
 
   /-- Instrumented `triggerInit`: returns `(state, trace)`. -/
-  def triggerInitT (P : Program) (fuel : Nat) (s : State) (o : ObjName) :
+  def triggerInitT (P : Program) (fuel : Nat) (s : State) (o : Nat) :
       State × Trace :=
     match fuel with
     | 0 => (s, [])
@@ -111,21 +112,21 @@ mutual
       match s.objState o with
       | .uninitialized =>
         let s := s.setObjState o .initializing
-        let (s, initTrace) := match P.findObj o with
+        let (s, initTrace) := match P[o]? with
           | none => (s, [])
-          | some obj => initPropsT P fuel s o obj.props
+          | some obj => initPropsT P fuel s o 0 obj.props
         (s.setObjState o .initialized,
          [.beginInit o] ++ initTrace ++ [.endInit o])
       | st => (s, [.triggerSkip o st])
 
   /-- Instrumented `initProps`: returns `(state, trace)`. -/
-  def initPropsT (P : Program) (fuel : Nat) (s : State) (o : ObjName) :
-      List PropDecl → State × Trace
+  def initPropsT (P : Program) (fuel : Nat) (s : State) (o : Nat)
+      (nextIdx : Nat) : List PropDecl → State × Trace
     | [] => (s, [])
     | prop :: rest =>
       let (s', v, evalTr) := evalInitT P fuel s prop.init
-      let s' := s'.writeProperty o prop.name v
-      let (s'', restTr) := initPropsT P fuel s' o rest
+      let s' := s'.writeProperty o nextIdx v
+      let (s'', restTr) := initPropsT P fuel s' o (nextIdx + 1) rest
       (s'', evalTr ++ restTr)
 end
 

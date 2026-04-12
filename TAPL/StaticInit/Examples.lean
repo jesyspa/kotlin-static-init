@@ -6,6 +6,7 @@ in comments showing the corresponding real-world scenario.  Each program is
 paired with `native_decide` proofs about its traced execution.
 -/
 import TAPL.StaticInit.Interpreter
+import TAPL.StaticInit.Syntax
 
 namespace TAPL.StaticInit
 
@@ -15,46 +16,41 @@ namespace TAPL.StaticInit
 
 ```kotlin
 object A { val x = 42 }
-// Trace: [beginInit A, endInit A]
-// No default reads.
 ```
 -/
 
-/-- A single-object program with a literal property. -/
-def exLitProg : Program :=
-  [{ name := "A", props := [{ name := "x", init := [] }] }]
+def exLitProg : Program := prog[
+  object A
+    val x
+]
 
-/-- The default reads in the literal example are empty. -/
-example : (executeT exLitProg ⟨["A"], by simp [exLitProg, Program.objNames]⟩).2.defaultReads =
+example : (executeT exLitProg ⟨[0], by native_decide⟩).2.poisonReads =
     [] := by
   native_decide
 
 /-!
-### Example 2: Mutual dependency (cycle → default read)
+### Example 2: Mutual dependency (cycle → poison read)
 
 ```kotlin
 object A { val a = B.b }
 object B { val b = A.a }
-// Init order [A, B]:
-//   A starts, A.a triggers B
-//   B starts, B.b reads A.a → A initializing, a unwritten → default!
-//   defaultReads = [(A, a)]
 ```
 -/
 
-/-- The mutual-dependency program from Analysis.lean. -/
-def exMutualProg : Program :=
-  [ { name := "A", props := [{ name := "a", init := [("B", "b")] }] },
-    { name := "B", props := [{ name := "b", init := [("A", "a")] }] } ]
+def exMutualProg : Program := prog[
+  object A
+    val a := B.b
+  object B
+    val b := A.a
+]
 
-/-- The default reads in the mutual example are exactly `[("A", "a")]`. -/
-example : (executeT exMutualProg ⟨["A", "B"],
-    by simp [exMutualProg, Program.objNames]⟩).2.defaultReads =
-    [("A", "a")] := by
+example : (executeT exMutualProg ⟨[0, 1],
+    by native_decide⟩).2.poisonReads =
+    [(0, 0)] := by
   native_decide
 
 /-!
-### Example 3: Asymmetric dependency (one default read)
+### Example 3: Asymmetric dependency (one poison read)
 
 ```kotlin
 object A { val a = B.c; val b = 1 }
@@ -62,22 +58,22 @@ object B { val c = 2; val d = A.a }
 ```
 -/
 
-/-- Asymmetric dependency program. -/
-def exAsymProg : Program :=
-  [ { name := "A", props := [{ name := "a", init := [("B", "c")] },
-                              { name := "b", init := [] }] },
-    { name := "B", props := [{ name := "c", init := [] },
-                              { name := "d", init := [("A", "a")] }] } ]
+def exAsymProg : Program := prog[
+  object A
+    val a := B.c
+    val b
+  object B
+    val c
+    val d := A.a
+]
 
-/-- Init order [A, B]: A.a gets default (via B.d reading A.a while A initializing). -/
-example : (executeT exAsymProg ⟨["A", "B"],
-    by simp [exAsymProg, Program.objNames]⟩).2.defaultReads =
-    [("A", "a")] := by
+example : (executeT exAsymProg ⟨[0, 1],
+    by native_decide⟩).2.poisonReads =
+    [(0, 0)] := by
   native_decide
 
-/-- Init order [B, A]: no default reads. -/
-example : (executeT exAsymProg ⟨["B", "A"],
-    by show ["B", "A"].Perm ["A", "B"]; exact List.Perm.swap _ _ _⟩).2.defaultReads =
+example : (executeT exAsymProg ⟨[1, 0],
+    by native_decide⟩).2.poisonReads =
     [] := by
   native_decide
 
@@ -91,15 +87,15 @@ object C { val c = A.a }
 ```
 -/
 
-def exChainProg : Program :=
-  [ { name := "A", props := [{ name := "a", init := [("B", "b")] }] },
-    { name := "B", props := [{ name := "b", init := [("C", "c")] }] },
-    { name := "C", props := [{ name := "c", init := [("A", "a")] }] } ]
+def exChainProg : Program := prog[
+  object A  val a := B.b
+  object B  val b := C.c
+  object C  val c := A.a
+]
 
-/-- The three-object chain has a default read of A.a. -/
-example : (executeT exChainProg ⟨["A", "B", "C"],
-    by simp [exChainProg, Program.objNames]⟩).2.defaultReads =
-    [("A", "a")] := by
+example : (executeT exChainProg ⟨[0, 1, 2],
+    by native_decide⟩).2.poisonReads =
+    [(0, 0)] := by
   native_decide
 
 /-!
@@ -111,16 +107,17 @@ object B { val b = 2 }
 ```
 -/
 
-def exSafeProg : Program :=
-  [ { name := "A", props := [{ name := "a", init := [] }] },
-    { name := "B", props := [{ name := "b", init := [] }] } ]
+def exSafeProg : Program := prog[
+  object A  val a
+  object B  val b
+]
 
-example : (executeT exSafeProg ⟨["A", "B"],
-    by simp [exSafeProg, Program.objNames]⟩).2.defaultReads = [] := by
+example : (executeT exSafeProg ⟨[0, 1],
+    by native_decide⟩).2.poisonReads = [] := by
   native_decide
 
-example : (executeT exSafeProg ⟨["B", "A"],
-    by show ["B", "A"].Perm ["A", "B"]; exact List.Perm.swap _ _ _⟩).2.defaultReads = [] := by
+example : (executeT exSafeProg ⟨[1, 0],
+    by native_decide⟩).2.poisonReads = [] := by
   native_decide
 
 /-!
@@ -132,18 +129,21 @@ object B { val b1 = 2; val b2 = A.a1 }
 ```
 -/
 
-def exMutualSafe : Program :=
-  [ { name := "A", props := [{ name := "a1", init := [] },
-                              { name := "a2", init := [("B", "b1")] }] },
-    { name := "B", props := [{ name := "b1", init := [] },
-                              { name := "b2", init := [("A", "a1")] }] } ]
+def exMutualSafe : Program := prog[
+  object A
+    val a1
+    val a2 := B.b1
+  object B
+    val b1
+    val b2 := A.a1
+]
 
-example : (executeT exMutualSafe ⟨["A", "B"],
-    by simp [exMutualSafe, Program.objNames]⟩).2.defaultReads = [] := by
+example : (executeT exMutualSafe ⟨[0, 1],
+    by native_decide⟩).2.poisonReads = [] := by
   native_decide
 
-example : (executeT exMutualSafe ⟨["B", "A"],
-    by show ["B", "A"].Perm ["A", "B"]; exact List.Perm.swap _ _ _⟩).2.defaultReads = [] := by
+example : (executeT exMutualSafe ⟨[1, 0],
+    by native_decide⟩).2.poisonReads = [] := by
   native_decide
 
 /-!
@@ -155,20 +155,23 @@ object B { val b1 = A.a2; val b2 = 2 }
 ```
 -/
 
-def exMutualUnsafe : Program :=
-  [ { name := "A", props := [{ name := "a1", init := [("B", "b2")] },
-                              { name := "a2", init := [] }] },
-    { name := "B", props := [{ name := "b1", init := [("A", "a2")] },
-                              { name := "b2", init := [] }] } ]
+def exMutualUnsafe : Program := prog[
+  object A
+    val a1 := B.b2
+    val a2
+  object B
+    val b1 := A.a2
+    val b2
+]
 
-example : (executeT exMutualUnsafe ⟨["A", "B"],
-    by simp [exMutualUnsafe, Program.objNames]⟩).2.defaultReads =
-    [("A", "a2")] := by
+example : (executeT exMutualUnsafe ⟨[0, 1],
+    by native_decide⟩).2.poisonReads =
+    [(0, 1)] := by
   native_decide
 
-example : (executeT exMutualUnsafe ⟨["B", "A"],
-    by show ["B", "A"].Perm ["A", "B"]; exact List.Perm.swap _ _ _⟩).2.defaultReads =
-    [("B", "b2")] := by
+example : (executeT exMutualUnsafe ⟨[1, 0],
+    by native_decide⟩).2.poisonReads =
+    [(1, 1)] := by
   native_decide
 
 /-!
@@ -180,20 +183,23 @@ object B { val early = 1; val mid = A.a; val late = 2 }
 ```
 -/
 
-def exWhichPropProg : Program :=
-  [ { name := "A", props := [{ name := "a", init := [("B", "late")] }] },
-    { name := "B", props := [{ name := "early", init := [] },
-                              { name := "mid", init := [("A", "a")] },
-                              { name := "late", init := [] }] } ]
+def exWhichPropProg : Program := prog[
+  object A
+    val a := B.late
+  object B
+    val early
+    val mid := A.a
+    val late
+]
 
-example : (executeT exWhichPropProg ⟨["A", "B"],
-    by simp [exWhichPropProg, Program.objNames]⟩).2.defaultReads =
-    [("A", "a")] := by
+example : (executeT exWhichPropProg ⟨[0, 1],
+    by native_decide⟩).2.poisonReads =
+    [(0, 0)] := by
   native_decide
 
-example : (executeT exWhichPropProg ⟨["B", "A"],
-    by show ["B", "A"].Perm ["A", "B"]; exact List.Perm.swap _ _ _⟩).2.defaultReads =
-    [("B", "late")] := by
+example : (executeT exWhichPropProg ⟨[1, 0],
+    by native_decide⟩).2.poisonReads =
+    [(1, 2)] := by
   native_decide
 
 /-!
@@ -206,20 +212,23 @@ object C { val c = A.a2 }
 ```
 -/
 
-def exCascadeProg : Program :=
-  [ { name := "A", props := [{ name := "a1", init := [("B", "b1")] },
-                              { name := "a2", init := [] }] },
-    { name := "B", props := [{ name := "b1", init := [("C", "c")] },
-                              { name := "b2", init := [("A", "a2")] }] },
-    { name := "C", props := [{ name := "c", init := [("A", "a2")] }] } ]
+def exCascadeProg : Program := prog[
+  object A
+    val a1 := B.b1
+    val a2
+  object B
+    val b1 := C.c
+    val b2 := A.a2
+  object C
+    val c := A.a2
+]
 
-/-- Two default reads of A.a2: once from C.c, once from B.b2. -/
-example : (executeT exCascadeProg ⟨["A", "B", "C"],
-    by simp [exCascadeProg, Program.objNames]⟩).2.defaultReads =
-    [("A", "a2"), ("A", "a2")] := by
+example : (executeT exCascadeProg ⟨[0, 1, 2],
+    by native_decide⟩).2.poisonReads =
+    [(0, 1), (0, 1)] := by
   native_decide
 
-/-! ### Counterexample: default propagation
+/-! ### Counterexample: poison propagation
 
 ```kotlin
 object A { val a = B.b }
@@ -228,96 +237,94 @@ object C { val c = B.b }
 ```
 -/
 
-def exPropagationProg : Program :=
-  [ { name := "A", props := [{ name := "a", init := [("B", "b")] }] },
-    { name := "B", props := [{ name := "b", init := [("C", "c")] }] },
-    { name := "C", props := [{ name := "c", init := [("B", "b")] }] } ]
+def exPropagationProg : Program := prog[
+  object A  val a := B.b
+  object B  val b := C.c
+  object C  val c := B.b
+]
 
-/-- The only default READ is of B.b (by C.c). A.a is never directly read as none. -/
-example : (executeT exPropagationProg ⟨["A", "B", "C"],
-    by simp [exPropagationProg, Program.objNames]⟩).2.defaultReads =
-    [("B", "b")] := by
+example : (executeT exPropagationProg ⟨[0, 1, 2],
+    by native_decide⟩).2.poisonReads =
+    [(1, 0)] := by
   native_decide
 
-/-- But the final store has `A.a = some .poison` — propagated from B.b. -/
-example : (execute exPropagationProg ⟨["A", "B", "C"],
-    by simp [exPropagationProg, Program.objNames]⟩).store "A" "a" = some .poison := by
+example : (execute exPropagationProg ⟨[0, 1, 2],
+    by native_decide⟩).store 0 0 = some .poison := by
   native_decide
 
-/-! ### Small-step default read validation -/
+/-! ### Small-step poison read validation -/
 
-/-- Extract default reads from a small-step event trace. -/
-private def defaultReadsOf (evts : List StepEvent) : List (ObjName × PropName) :=
+private def poisonReadsOf (evts : List StepEvent) : List (Nat × Nat) :=
   evts.filterMap fun
-    | .defaultRead o p => some (o, p)
+    | .poisonRead o p => some (o, p)
     | _ => none
 
--- Small-step: mutual dependency has default read of A.a
-example : defaultReadsOf (run exMutualProg 100 (initConfig
-    (P := exMutualProg) ⟨["A", "B"],
-      by simp [exMutualProg, Program.objNames]⟩)).2
-    = [("A", "a")] := by native_decide
+-- Small-step: mutual dependency has poison read of (0, 0)
+example : poisonReadsOf (run exMutualProg 100 (initConfig
+    (P := exMutualProg) ⟨[0, 1],
+      by native_decide⟩)).2
+    = [(0, 0)] := by native_decide
 
--- Small-step: safe program has no default reads (either order)
-example : defaultReadsOf (run exSafeProg 100 (initConfig
-    (P := exSafeProg) ⟨["A", "B"],
-      by simp [exSafeProg, Program.objNames]⟩)).2
+-- Small-step: safe program has no poison reads (either order)
+example : poisonReadsOf (run exSafeProg 100 (initConfig
+    (P := exSafeProg) ⟨[0, 1],
+      by native_decide⟩)).2
     = [] := by native_decide
 
-example : defaultReadsOf (run exSafeProg 100 (initConfig
-    (P := exSafeProg) ⟨["B", "A"],
-      by decide⟩)).2
+example : poisonReadsOf (run exSafeProg 100 (initConfig
+    (P := exSafeProg) ⟨[1, 0],
+      by native_decide⟩)).2
     = [] := by native_decide
 
--- Small-step: asymmetric — order [A,B] has default, order [B,A] doesn't
-example : defaultReadsOf (run exAsymProg 100 (initConfig
-    (P := exAsymProg) ⟨["A", "B"],
-      by simp [exAsymProg, Program.objNames]⟩)).2
-    = [("A", "a")] := by native_decide
+-- Small-step: asymmetric — order [0,1] has poison read, order [1,0] doesn't
+example : poisonReadsOf (run exAsymProg 100 (initConfig
+    (P := exAsymProg) ⟨[0, 1],
+      by native_decide⟩)).2
+    = [(0, 0)] := by native_decide
 
-example : defaultReadsOf (run exAsymProg 100 (initConfig
-    (P := exAsymProg) ⟨["B", "A"],
-      by decide⟩)).2
+example : poisonReadsOf (run exAsymProg 100 (initConfig
+    (P := exAsymProg) ⟨[1, 0],
+      by native_decide⟩)).2
     = [] := by native_decide
 
 -- Small-step: three-object chain
-example : defaultReadsOf (run exChainProg 200 (initConfig
-    (P := exChainProg) ⟨["A", "B", "C"],
-      by simp [exChainProg, Program.objNames]⟩)).2
-    = [("A", "a")] := by native_decide
+example : poisonReadsOf (run exChainProg 200 (initConfig
+    (P := exChainProg) ⟨[0, 1, 2],
+      by native_decide⟩)).2
+    = [(0, 0)] := by native_decide
 
 -- Small-step: mutual safe (both orders safe)
-example : defaultReadsOf (run exMutualSafe 100 (initConfig
-    (P := exMutualSafe) ⟨["A", "B"],
-      by simp [exMutualSafe, Program.objNames]⟩)).2
+example : poisonReadsOf (run exMutualSafe 100 (initConfig
+    (P := exMutualSafe) ⟨[0, 1],
+      by native_decide⟩)).2
     = [] := by native_decide
 
-example : defaultReadsOf (run exMutualSafe 100 (initConfig
-    (P := exMutualSafe) ⟨["B", "A"],
-      by decide⟩)).2
+example : poisonReadsOf (run exMutualSafe 100 (initConfig
+    (P := exMutualSafe) ⟨[1, 0],
+      by native_decide⟩)).2
     = [] := by native_decide
 
--- Small-step: mutual unsafe (both orders hit a default)
-example : defaultReadsOf (run exMutualUnsafe 100 (initConfig
-    (P := exMutualUnsafe) ⟨["A", "B"],
-      by simp [exMutualUnsafe, Program.objNames]⟩)).2
-    = [("A", "a2")] := by native_decide
+-- Small-step: mutual unsafe (both orders hit a poison read)
+example : poisonReadsOf (run exMutualUnsafe 100 (initConfig
+    (P := exMutualUnsafe) ⟨[0, 1],
+      by native_decide⟩)).2
+    = [(0, 1)] := by native_decide
 
-example : defaultReadsOf (run exMutualUnsafe 100 (initConfig
-    (P := exMutualUnsafe) ⟨["B", "A"],
-      by decide⟩)).2
-    = [("B", "b2")] := by native_decide
+example : poisonReadsOf (run exMutualUnsafe 100 (initConfig
+    (P := exMutualUnsafe) ⟨[1, 0],
+      by native_decide⟩)).2
+    = [(1, 1)] := by native_decide
 
--- Small-step: cascade — two default reads of A.a2
-example : defaultReadsOf (run exCascadeProg 200 (initConfig
-    (P := exCascadeProg) ⟨["A", "B", "C"],
-      by simp [exCascadeProg, Program.objNames]⟩)).2
-    = [("A", "a2"), ("A", "a2")] := by native_decide
+-- Small-step: cascade — two poison reads of (0, 1)
+example : poisonReadsOf (run exCascadeProg 200 (initConfig
+    (P := exCascadeProg) ⟨[0, 1, 2],
+      by native_decide⟩)).2
+    = [(0, 1), (0, 1)] := by native_decide
 
--- Small-step: propagation — only B.b is a direct default read
-example : defaultReadsOf (run exPropagationProg 200 (initConfig
-    (P := exPropagationProg) ⟨["A", "B", "C"],
-      by simp [exPropagationProg, Program.objNames]⟩)).2
-    = [("B", "b")] := by native_decide
+-- Small-step: propagation — only (1, 0) is a direct poison read
+example : poisonReadsOf (run exPropagationProg 200 (initConfig
+    (P := exPropagationProg) ⟨[0, 1, 2],
+      by native_decide⟩)).2
+    = [(1, 0)] := by native_decide
 
 end TAPL.StaticInit

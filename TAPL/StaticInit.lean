@@ -9,4 +9,5 @@ import TAPL.StaticInit.TriggerCycleBridge
 import TAPL.StaticInit.Analysis
 import TAPL.StaticInit.Trace
 import TAPL.StaticInit.Agreement
+import TAPL.StaticInit.Syntax
 import TAPL.StaticInit.Examples

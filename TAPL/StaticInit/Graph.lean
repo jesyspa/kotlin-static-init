@@ -15,15 +15,15 @@ namespace TAPL.StaticInit
 /-- Nodes in the dependency graph. -/
 inductive Node where
   /-- Beginning of object `o`'s initialization (QualifierNode). -/
-  | qualifier (o : ObjName)
+  | qualifier (o : Nat)
   /-- Property `p` of object `o` (PropertyNode). -/
-  | property (o : ObjName) (p : PropName)
+  | property (o : Nat) (p : Nat)
   /-- End of object `o`'s initialization (EndInitializationNode). -/
-  | endInit (o : ObjName)
+  | endInit (o : Nat)
   deriving DecidableEq, Repr
 
 /-- The enclosing entity (object) of a node. -/
-def Node.enclosing : Node → ObjName
+def Node.enclosing : Node → Nat
   | .qualifier o => o
   | .property o _ => o
   | .endInit o => o
@@ -88,12 +88,8 @@ def DepGraph.mayBeUninitializedNode (G : DepGraph) (u : Node) : Prop :=
   u.isProperty ∧ G.onMixedCycle u
 
 /-- Two enclosing entities `o₁` and `o₂` have a mutual trigger cycle in the
-    graph: there is a mixed-edge cycle passing through nodes of both entities.
-
-    This is a necessary condition for deadlock under concurrent lazy
-    initialization, but the current formalization has no concurrency model,
-    so this is purely a graph-structural property. -/
-def DepGraph.hasMutualTriggerCycle (G : DepGraph) (o₁ o₂ : ObjName) : Prop :=
+    graph: there is a mixed-edge cycle passing through nodes of both entities. -/
+def DepGraph.hasMutualTriggerCycle (G : DepGraph) (o₁ o₂ : Nat) : Prop :=
   o₁ ≠ o₂ ∧
   ∃ u v path₁ path₂,
     u.enclosing = o₁ ∧ v.enclosing = o₂ ∧
@@ -103,23 +99,19 @@ def DepGraph.hasMutualTriggerCycle (G : DepGraph) (o₁ o₂ : ObjName) : Prop :
 
 /-- Object `o₁` directly triggers `o₂`: some property of `o₁` accesses a
     property of `o₂` (and `o₁ ≠ o₂`). -/
-def directlyTriggers (P : Program) (o₁ o₂ : ObjName) : Prop :=
-  o₁ ≠ o₂ ∧ ∃ obj ∈ P, obj.name = o₁ ∧
+def directlyTriggers (P : Program) (o₁ o₂ : Nat) : Prop :=
+  o₁ ≠ o₂ ∧ ∃ obj, P[o₁]? = some obj ∧
     ∃ prop ∈ obj.props, ∃ acc ∈ prop.init, acc.1 = o₂
 
 /-- Transitive triggering: initializing `o₁` will (possibly transitively)
     trigger initialization of `o₂`. -/
-inductive transitivelyTriggers (P : Program) : ObjName → ObjName → Prop where
+inductive transitivelyTriggers (P : Program) : Nat → Nat → Prop where
   | single : directlyTriggers P o₁ o₂ → transitivelyTriggers P o₁ o₂
   | trans : directlyTriggers P o₁ o₂ → transitivelyTriggers P o₂ o₃ →
       transitivelyTriggers P o₁ o₃
 
-/-- Mutual triggering: `o₁` transitively triggers `o₂` and vice versa.
-
-    This is a necessary condition for deadlock under concurrent lazy
-    initialization (e.g. JVM class loading with synchronized blocks),
-    but the current formalization has no concurrency model. -/
-def hasMutualTrigger (P : Program) (o₁ o₂ : ObjName) : Prop :=
+/-- Mutual triggering: `o₁` transitively triggers `o₂` and vice versa. -/
+def hasMutualTrigger (P : Program) (o₁ o₂ : Nat) : Prop :=
   o₁ ≠ o₂ ∧ transitivelyTriggers P o₁ o₂ ∧ transitivelyTriggers P o₂ o₁
 
 end TAPL.StaticInit
