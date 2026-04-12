@@ -78,6 +78,108 @@ private lemma evalInit_cons_fst (P : Program) (fuel : Nat) (s : State)
       (evalInit P fuel (triggerInit P fuel s o) rest).1 := by
   simp [evalInit, evalInitT, triggerInit]
 
+/-! ### Preservation helpers
+
+`evalInit` and `initProps` preserve state properties as long as `triggerInit`
+does (at the same fuel level).  These factor out the structural-induction
+arguments that would otherwise be duplicated inside every fuel step. -/
+
+private lemma evalInit_objState_of_trigger {P : Program} {fuel : Nat} {o : Nat}
+    (h_trig : ∀ s o', s.objState o ≠ .uninitialized →
+      (triggerInit P fuel s o').objState o = s.objState o)
+    (s : State) (accs : List PropAccess)
+    (hNU : s.objState o ≠ .uninitialized) :
+    (evalInit P fuel s accs).1.objState o = s.objState o := by
+  induction accs generalizing s with
+  | nil => simp [evalInit, evalInitT]
+  | cons a rest ih =>
+    rw [evalInit_cons_fst]
+    have ht := h_trig s a.1 hNU
+    exact (ih _ (by rw [ht]; exact hNU)).trans ht
+
+private lemma initProps_objState_of_eval {P : Program} {fuel : Nat} {o : Nat}
+    (h_eval : ∀ s accs, s.objState o ≠ .uninitialized →
+      (evalInit P fuel s accs).1.objState o = s.objState o)
+    (s : State) (o' : Nat) (ni : Nat) (props : List PropDecl)
+    (hNU : s.objState o ≠ .uninitialized) :
+    (initProps P fuel s o' ni props).objState o = s.objState o := by
+  induction props generalizing s ni with
+  | nil => simp [initProps, initPropsT]
+  | cons prop rem ih =>
+    rw [initProps_cons_eq]
+    have he := h_eval s prop.init hNU
+    have hNU' : ((evalInit P fuel s prop.init).1.writeProperty o' ni
+        (evalInit P fuel s prop.init).2).objState o ≠ .uninitialized := by
+      simp only [State.writeProperty_objState]; rw [he]; exact hNU
+    exact (ih _ _ hNU').trans (by simp only [State.writeProperty_objState]; exact he)
+
+private lemma evalInit_store_of_trigger {P : Program} {fuel : Nat} {o : Nat}
+    (h_trig_obj : ∀ s o', s.objState o ≠ .uninitialized →
+      (triggerInit P fuel s o').objState o = s.objState o)
+    (h_trig_st : ∀ s o', s.objState o ≠ .uninitialized →
+      (triggerInit P fuel s o').store o = s.store o)
+    (s : State) (accs : List PropAccess)
+    (hNU : s.objState o ≠ .uninitialized) :
+    (evalInit P fuel s accs).1.store o = s.store o := by
+  induction accs generalizing s with
+  | nil => simp [evalInit, evalInitT]
+  | cons a rest ih =>
+    rw [evalInit_cons_fst]
+    have ho := h_trig_obj s a.1 hNU
+    have hs := h_trig_st s a.1 hNU
+    exact (ih _ (by rw [ho]; exact hNU)).trans hs
+
+private lemma initProps_store_of_eval {P : Program} {fuel : Nat} {o o' : Nat}
+    (h_eval_obj : ∀ s accs, s.objState o ≠ .uninitialized →
+      (evalInit P fuel s accs).1.objState o = s.objState o)
+    (h_eval_st : ∀ s accs, s.objState o ≠ .uninitialized →
+      (evalInit P fuel s accs).1.store o = s.store o)
+    (hNE : o ≠ o')
+    (s : State) (ni : Nat) (props : List PropDecl)
+    (hNU : s.objState o ≠ .uninitialized) :
+    (initProps P fuel s o' ni props).store o = s.store o := by
+  induction props generalizing s ni with
+  | nil => simp [initProps, initPropsT]
+  | cons prop rem ih =>
+    rw [initProps_cons_eq]
+    have he_obj := h_eval_obj s prop.init hNU
+    have he_st := h_eval_st s prop.init hNU
+    have hw : ((evalInit P fuel s prop.init).1.writeProperty o' ni
+        (evalInit P fuel s prop.init).2).store o = s.store o :=
+      (State.writeProperty_store_ne_obj _ _ _ _ _ (Ne.symm hNE)).trans he_st
+    have hNU' : ((evalInit P fuel s prop.init).1.writeProperty o' ni
+        (evalInit P fuel s prop.init).2).objState o ≠ .uninitialized := by
+      simp only [State.writeProperty_objState]; rw [he_obj]; exact hNU
+    exact (ih _ _ hNU').trans hw
+
+/-! ### Not-initializing preservation helpers -/
+
+private lemma evalInit_not_init_of_trigger {P : Program} {fuel : Nat} {o : Nat}
+    (h_trig : ∀ s o', s.objState o ≠ .initializing →
+      (triggerInit P fuel s o').objState o ≠ .initializing)
+    (s : State) (accs : List PropAccess)
+    (hNI : s.objState o ≠ .initializing) :
+    (evalInit P fuel s accs).1.objState o ≠ .initializing := by
+  induction accs generalizing s with
+  | nil => simp [evalInit, evalInitT]; exact hNI
+  | cons a rest ih =>
+    rw [evalInit_cons_fst]
+    exact ih _ (h_trig s a.1 hNI)
+
+private lemma initProps_not_init_of_eval {P : Program} {fuel : Nat} {o : Nat}
+    (h_eval : ∀ s accs, s.objState o ≠ .initializing →
+      (evalInit P fuel s accs).1.objState o ≠ .initializing)
+    (s : State) (o' : Nat) (ni : Nat) (props : List PropDecl)
+    (hNI : s.objState o ≠ .initializing) :
+    (initProps P fuel s o' ni props).objState o ≠ .initializing := by
+  induction props generalizing s ni with
+  | nil => simp [initProps, initPropsT]; exact hNI
+  | cons prop rem ih =>
+    rw [initProps_cons_eq]
+    exact ih _ _ (by simp only [State.writeProperty_objState]; exact h_eval s prop.init hNI)
+
+/-! ### Main preservation lemma -/
+
 /-- Combined preservation: execution functions preserve `objState o` for
     non-uninitialized `o`, and preserve `store o` for non-uninitialized `o`. -/
 private lemma exec_preserves (P : Program) (fuel : Nat) :
@@ -93,7 +195,100 @@ private lemma exec_preserves (P : Program) (fuel : Nat) :
       (evalInit P fuel s accs).1.store o = s.store o) ∧
     (∀ s o o' nextIdx props, s.objState o ≠ .uninitialized → o ≠ o' →
       (initProps P fuel s o' nextIdx props).store o = s.store o) := by
-  sorry
+  induction fuel with
+  | zero =>
+    have ht : ∀ (o : Nat) s o', s.objState o ≠ .uninitialized →
+        (triggerInit P 0 s o').objState o = s.objState o :=
+      fun _ _ _ _ => by simp [triggerInit, triggerInitT]
+    have ht_st : ∀ (o : Nat) s o', s.objState o ≠ .uninitialized →
+        (triggerInit P 0 s o').store o = s.store o :=
+      fun _ _ _ _ => by simp [triggerInit, triggerInitT]
+    exact ⟨fun s o o' h => ht o s o' h,
+      fun s o accs hNU => evalInit_objState_of_trigger (ht o) s accs hNU,
+      fun s o o' ni props hNU => initProps_objState_of_eval
+        (fun s accs hNU => evalInit_objState_of_trigger (ht o) s accs hNU)
+        s o' ni props hNU,
+      fun s o o' h => ht_st o s o' h,
+      fun s o accs hNU => evalInit_store_of_trigger (ht o) (ht_st o) s accs hNU,
+      fun s o o' ni props hNU hNE => initProps_store_of_eval
+        (fun s accs hNU => evalInit_objState_of_trigger (ht o) s accs hNU)
+        (fun s accs hNU => evalInit_store_of_trigger (ht o) (ht_st o) s accs hNU)
+        hNE s ni props hNU⟩
+  | succ n ih =>
+    obtain ⟨ih_to, ih_eo, ih_io, ih_ts, ih_es, ih_is⟩ := ih
+    -- triggerInit objState at fuel n+1
+    have part_to : ∀ s (o : Nat) o', s.objState o ≠ .uninitialized →
+        (triggerInit P (n + 1) s o').objState o = s.objState o := by
+      intro s o o' hNU
+      by_cases hU : s.objState o' = .uninitialized
+      · have hNE : o ≠ o' := fun h => hNU (h ▸ hU)
+        simp only [triggerInit, triggerInitT, hU]
+        cases hF : P[o']? with
+        | none =>
+          show ((s.setObjState o' .initializing).setObjState o' .initialized).objState o
+              = s.objState o
+          rw [State.setObjState_objState_ne _ _ _ _ (Ne.symm hNE),
+              State.setObjState_objState_ne _ _ _ _ (Ne.symm hNE)]
+        | some obj =>
+          show ((initPropsT P n (s.setObjState o' .initializing) o' 0 obj.props).1.setObjState
+              o' .initialized).objState o = s.objState o
+          rw [State.setObjState_objState_ne _ _ _ _ (Ne.symm hNE)]
+          change (initProps P n (s.setObjState o' .initializing) o' 0 obj.props).objState o
+              = s.objState o
+          have h1 : (s.setObjState o' .initializing).objState o = s.objState o :=
+            State.setObjState_objState_ne _ _ _ _ (Ne.symm hNE)
+          rw [ih_io (s.setObjState o' .initializing) o o' 0 obj.props (by rw [h1]; exact hNU)]
+          exact h1
+      · cases hst : s.objState o' with
+        | uninitialized => exact absurd hst hU
+        | initializing => simp [triggerInit_initializing P (n + 1) s o' hst]
+        | initialized => simp [triggerInit_initialized P (n + 1) s o' hst]
+    -- triggerInit store at fuel n+1
+    have part_ts : ∀ s (o : Nat) o', s.objState o ≠ .uninitialized →
+        (triggerInit P (n + 1) s o').store o = s.store o := by
+      intro s o o' hNU
+      by_cases hU : s.objState o' = .uninitialized
+      · have hNE : o ≠ o' := fun h => hNU (h ▸ hU)
+        simp only [triggerInit, triggerInitT, hU]
+        cases hF : P[o']? with
+        | none =>
+          show ((s.setObjState o' .initializing).setObjState o' .initialized).store o
+              = s.store o
+          simp [State.setObjState_store]
+        | some obj =>
+          show ((initPropsT P n (s.setObjState o' .initializing) o' 0 obj.props).1.setObjState
+              o' .initialized).store o = s.store o
+          rw [State.setObjState_store]
+          change (initProps P n (s.setObjState o' .initializing) o' 0 obj.props).store o
+              = s.store o
+          have h1o : (s.setObjState o' .initializing).objState o = s.objState o :=
+            State.setObjState_objState_ne _ _ _ _ (Ne.symm hNE)
+          rw [ih_is (s.setObjState o' .initializing) o o' 0 obj.props
+            (by rw [h1o]; exact hNU) hNE]
+          simp [State.setObjState_store]
+      · cases hst : s.objState o' with
+        | uninitialized => exact absurd hst hU
+        | initializing => simp [triggerInit_initializing P (n + 1) s o' hst]
+        | initialized => simp [triggerInit_initialized P (n + 1) s o' hst]
+    -- Reorder arguments for helper compatibility: helpers expect ∀ s o', with o fixed
+    have part_to' : ∀ (o : Nat) s o', s.objState o ≠ .uninitialized →
+        (triggerInit P (n + 1) s o').objState o = s.objState o :=
+      fun o s o' h => part_to s o o' h
+    have part_ts' : ∀ (o : Nat) s o', s.objState o ≠ .uninitialized →
+        (triggerInit P (n + 1) s o').store o = s.store o :=
+      fun o s o' h => part_ts s o o' h
+    -- evalInit and initProps follow from the helpers
+    exact ⟨part_to,
+      fun s o accs hNU => evalInit_objState_of_trigger (part_to' o) s accs hNU,
+      fun s o o' ni props hNU => initProps_objState_of_eval
+        (fun s accs hNU => evalInit_objState_of_trigger (part_to' o) s accs hNU)
+        s o' ni props hNU,
+      part_ts,
+      fun s o accs hNU => evalInit_store_of_trigger (part_to' o) (part_ts' o) s accs hNU,
+      fun s o o' ni props hNU hNE => initProps_store_of_eval
+        (fun s accs hNU => evalInit_objState_of_trigger (part_to' o) s accs hNU)
+        (fun s accs hNU => evalInit_store_of_trigger (part_to' o) (part_ts' o) s accs hNU)
+        hNE s ni props hNU⟩
 
 private lemma exec_preserves_not_initializing (P : Program) (fuel : Nat) :
     (∀ s o o', s.objState o ≠ .initializing →
@@ -102,7 +297,72 @@ private lemma exec_preserves_not_initializing (P : Program) (fuel : Nat) :
       (evalInit P fuel s accs).1.objState o ≠ .initializing) ∧
     (∀ s o o' nextIdx props, s.objState o ≠ .initializing →
       (initProps P fuel s o' nextIdx props).objState o ≠ .initializing) := by
-  sorry
+  induction fuel with
+  | zero =>
+    have ht : ∀ (o : Nat) s o', s.objState o ≠ .initializing →
+        (triggerInit P 0 s o').objState o ≠ .initializing :=
+      fun _ _ _ h => by simp [triggerInit, triggerInitT]; exact h
+    exact ⟨fun s o o' h => ht o s o' h,
+      fun s o accs h => evalInit_not_init_of_trigger (ht o) s accs h,
+      fun s o o' ni props h => initProps_not_init_of_eval
+        (fun s accs h => evalInit_not_init_of_trigger (ht o) s accs h) s o' ni props h⟩
+  | succ n ih =>
+    obtain ⟨ih_t, ih_e, ih_i⟩ := ih
+    have part_t : ∀ s (o : Nat) o', s.objState o ≠ .initializing →
+        (triggerInit P (n + 1) s o').objState o ≠ .initializing := by
+      intro s o o' hNI
+      by_cases hU : s.objState o' = .uninitialized
+      · -- trigger fires on o'
+        by_cases hEq : o = o'
+        · -- o = o': result has objState o = .initialized ≠ .initializing
+          subst hEq
+          simp only [triggerInit, triggerInitT, hU]
+          cases hF : P[o]? with
+          | none =>
+            show ((s.setObjState o .initializing).setObjState o .initialized).objState o
+                ≠ .initializing
+            simp [State.setObjState_objState_self]
+          | some obj =>
+            show ((initPropsT P n (s.setObjState o .initializing) o 0 obj.props).1.setObjState
+                o .initialized).objState o ≠ .initializing
+            simp [State.setObjState_objState_self]
+        · -- o ≠ o': case split on s.objState o
+          cases hst : s.objState o with
+          | initializing => exact absurd hst hNI
+          | initialized =>
+            -- preserved by exec_preserves (already proved for all fuel)
+            rw [(exec_preserves P (n + 1)).1 s o o' (by rw [hst]; decide), hst]; decide
+          | uninitialized =>
+            -- o is uninitialized; by IH at fuel n, initProps won't leave o as .initializing
+            simp only [triggerInit, triggerInitT, hU]
+            cases hF : P[o']? with
+            | none =>
+              show ((s.setObjState o' .initializing).setObjState o' .initialized).objState o
+                  ≠ .initializing
+              rw [State.setObjState_objState_ne _ _ _ _ (Ne.symm hEq),
+                  State.setObjState_objState_ne _ _ _ _ (Ne.symm hEq)]
+              exact hNI
+            | some obj =>
+              show ((initPropsT P n (s.setObjState o' .initializing) o' 0 obj.props).1.setObjState
+                  o' .initialized).objState o ≠ .initializing
+              rw [State.setObjState_objState_ne _ _ _ _ (Ne.symm hEq)]
+              change (initProps P n (s.setObjState o' .initializing) o' 0 obj.props).objState o
+                  ≠ .initializing
+              exact ih_i (s.setObjState o' .initializing) o o' 0 obj.props (by
+                rw [State.setObjState_objState_ne _ _ _ _ (Ne.symm hEq), hst]; decide)
+      · -- o' is not uninitialized: triggerInit is a skip
+        cases hst : s.objState o' with
+        | uninitialized => exact absurd hst hU
+        | initializing => rw [triggerInit_initializing P (n + 1) s o' hst]; exact hNI
+        | initialized => rw [triggerInit_initialized P (n + 1) s o' hst]; exact hNI
+    -- Reorder for helpers
+    have part_t' : ∀ (o : Nat) s o', s.objState o ≠ .initializing →
+        (triggerInit P (n + 1) s o').objState o ≠ .initializing :=
+      fun o s o' h => part_t s o o' h
+    exact ⟨part_t,
+      fun s o accs h => evalInit_not_init_of_trigger (part_t' o) s accs h,
+      fun s o o' ni props h => initProps_not_init_of_eval
+        (fun s accs h => evalInit_not_init_of_trigger (part_t' o) s accs h) s o' ni props h⟩
 
 -- Convenience extractors
 lemma triggerInit_not_initializing (P : Program) (fuel : Nat)

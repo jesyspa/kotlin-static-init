@@ -207,4 +207,38 @@ theorem InitProps_determines_initProps (P : Program) (s s' : State)
     s o nextIdx props s' h
   ⟨fuel, hf fuel (Nat.le_refl fuel)⟩
 
+/-! ## Stable variants (preserving fuel monotonicity)
+
+These keep the full `∀ fuel' ≥ fuel` quantifier, needed for fuel stability. -/
+
+/-- Strong form: every big-step `TriggerInit` derivation is faithfully computed
+    by the interpreter at any sufficiently large fuel level. -/
+theorem TriggerInit_determines_triggerInit_stable (P : Program) (s s' : State)
+    (o : Nat) (h : TriggerInit P s o s') :
+    ∃ fuel, ∀ fuel', fuel' ≥ fuel → triggerInit P fuel' s o = s' :=
+  @TriggerInit.rec P (MT' P) (MI' P) (ME' P)
+    (caseSkip' P) (caseInitKnown' P) (caseInitUnknown' P)
+    (caseNilI' P) (caseConsI' P) (caseNilE' P) (caseConsE' P)
+    s o s' h
+
+/-- Strong form for `EvalInit`. -/
+theorem EvalInit_determines_evalInit_stable (P : Program) (s s' : State)
+    (accs : List PropAccess) (v : Value)
+    (h : EvalInit P s accs s' v) :
+    ∃ fuel, ∀ fuel', fuel' ≥ fuel → evalInit P fuel' s accs = (s', v) :=
+  @EvalInit.rec P (MT' P) (MI' P) (ME' P)
+    (caseSkip' P) (caseInitKnown' P) (caseInitUnknown' P)
+    (caseNilI' P) (caseConsI' P) (caseNilE' P) (caseConsE' P)
+    s accs s' v h
+
+/-- Strong form for `InitProps`. -/
+theorem InitProps_determines_initProps_stable (P : Program) (s s' : State)
+    (o : Nat) (nextIdx : Nat) (props : List PropDecl)
+    (h : InitProps P s o nextIdx props s') :
+    ∃ fuel, ∀ fuel', fuel' ≥ fuel → initProps P fuel' s o nextIdx props = s' :=
+  @InitProps.rec P (MT' P) (MI' P) (ME' P)
+    (caseSkip' P) (caseInitKnown' P) (caseInitUnknown' P)
+    (caseNilI' P) (caseConsI' P) (caseNilE' P) (caseConsE' P)
+    s o nextIdx props s' h
+
 end TAPL.StaticInit
