@@ -54,14 +54,14 @@ lemma State.finishInit_ne (s : State) (o o' : Nat) (h : o ≠ o') :
 
 /-! ## Mutual Execution Preservation -/
 
-private lemma initProps_cons_eq (P : Program) (fuel : Nat) (s : State) (o : Nat)
+lemma initProps_cons_eq (P : Program) (fuel : Nat) (s : State) (o : Nat)
     (nextIdx : Nat) (prop : PropDecl) (rest : List PropDecl) :
     initProps P fuel s o nextIdx (prop :: rest) =
       initProps P fuel ((evalInit P fuel s prop.init).advanceInit o nextIdx)
         o (nextIdx + 1) rest := by
   simp [initProps, initPropsT, evalInit]
 
-private lemma evalInit_cons_eq (P : Program) (fuel : Nat) (s : State)
+lemma evalInit_cons_eq (P : Program) (fuel : Nat) (s : State)
     (o : Nat) (p : Nat) (rest : List PropAccess) :
     evalInit P fuel s ((o, p) :: rest) =
       evalInit P fuel (triggerInit P fuel s o) rest := by

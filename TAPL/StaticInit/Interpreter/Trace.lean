@@ -35,11 +35,111 @@ theorem initPropsT_state (P : Program) (fuel : Nat) (s : State) (o : Nat)
 
 /-- Every `beginInit` in a `triggerInitT` trace corresponds to an object that was
     `uninitialized` at the start. -/
+private theorem beginInit_uninit_ind (P : Program) (fuel : Nat) :
+    (∀ s o o', .beginInit o' ∈ (triggerInitT P fuel s o).2 →
+      s.initState o' = .uninitialized) ∧
+    (∀ s (accs : List PropAccess) o', .beginInit o' ∈ (evalInitT P fuel s accs).2 →
+      s.initState o' = .uninitialized) ∧
+    (∀ s o nextIdx (props : List PropDecl) o',
+      .beginInit o' ∈ (initPropsT P fuel s o nextIdx props).2 →
+      s.initState o' = .uninitialized) := by
+  induction fuel with
+  | zero =>
+    have h_eval : ∀ s (accs : List PropAccess) o',
+        .beginInit o' ∈ (evalInitT P 0 s accs).2 → s.initState o' = .uninitialized := by
+      intro s accs o'
+      induction accs generalizing s with
+      | nil => simp [evalInitT]
+      | cons a rest ih =>
+        unfold evalInitT; simp [triggerInitT]
+        intro h; rcases h with h | h
+        · split at h <;> cases h
+        · exact ih _ h
+    have h_evalT_fst : ∀ s (accs : List PropAccess), (evalInitT P 0 s accs).1 = s := by
+      intro s accs; show evalInit P 0 s accs = s
+      induction accs generalizing s with
+      | nil => simp [evalInit, evalInitT]
+      | cons a rest ih => rw [evalInit_cons_eq]; simp [triggerInit, triggerInitT]; exact ih s
+    refine ⟨fun s o o' h => by simp [triggerInitT] at h, h_eval, ?_⟩
+    intro s o nextIdx props o'
+    induction props generalizing s nextIdx with
+    | nil => simp [initPropsT]
+    | cons prop rest ih =>
+      unfold initPropsT
+      simp only [List.mem_append]
+      intro h
+      rcases h with h | h
+      · exact h_eval s prop.init o' h
+      · have h_ih := ih _ _ h
+        rw [h_evalT_fst] at h_ih
+        by_cases heq : o' = o
+        · subst heq; simp at h_ih
+        · rwa [State.advanceInit_ne s o o' nextIdx (Ne.symm heq)] at h_ih
+  | succ n ih =>
+    obtain ⟨ih1, ih2, ih3⟩ := ih
+    -- Part 1: triggerInitT
+    have ht : ∀ s o o', .beginInit o' ∈ (triggerInitT P (n + 1) s o).2 →
+        s.initState o' = .uninitialized := by
+      intro s o o' h
+      simp only [triggerInitT] at h
+      split at h
+      · rename_i hUninit
+        simp at h
+        rcases h with rfl | h
+        · exact hUninit
+        · split at h
+          · simp at h
+          · rename_i obj
+            have h3 := ih3 (s.beginInit o) o 0 _ o' h
+            by_cases heq : o' = o
+            · subst heq; simp at h3
+            · rwa [State.beginInit_ne s o o' (Ne.symm heq)] at h3
+      · simp at h
+    -- Part 2: evalInitT
+    have he : ∀ s (accs : List PropAccess) o',
+        .beginInit o' ∈ (evalInitT P (n + 1) s accs).2 →
+        s.initState o' = .uninitialized := by
+      intro s accs o' h
+      induction accs generalizing s with
+      | nil => simp [evalInitT] at h
+      | cons a rest ih_list =>
+        obtain ⟨o_acc, p_acc⟩ := a
+        unfold evalInitT at h
+        simp only [List.mem_append, List.mem_cons, List.mem_nil_iff, or_false] at h
+        rcases h with (h | h) | h
+        · exact ht s o_acc o' h
+        · split at h <;> cases h
+        · by_contra h_ne
+          have h_ih := ih_list _ h
+          rw [triggerInitT_state] at h_ih
+          rw [triggerInit_preserves_initState P (n + 1) s o' o_acc h_ne] at h_ih
+          exact h_ne h_ih
+    -- Part 3: initPropsT
+    have hi : ∀ s o nextIdx (props : List PropDecl) o',
+        .beginInit o' ∈ (initPropsT P (n + 1) s o nextIdx props).2 →
+        s.initState o' = .uninitialized := by
+      intro s o nextIdx props o' h
+      induction props generalizing s nextIdx with
+      | nil => simp [initPropsT] at h
+      | cons prop rest ih_list =>
+        simp only [initPropsT, List.mem_append] at h
+        rcases h with h | h
+        · exact he s prop.init o' h
+        · by_contra h_ne
+          have h_ih := ih_list _ _ h
+          rw [evalInitT_state] at h_ih
+          by_cases heq : o' = o
+          · subst heq; simp at h_ih
+          · rw [State.advanceInit_ne _ o o' nextIdx (Ne.symm heq),
+                evalInit_preserves_initState P (n + 1) s o' prop.init h_ne] at h_ih
+            exact h_ne h_ih
+    exact ⟨ht, he, hi⟩
+
 theorem beginInit_was_uninitialized (P : Program) (fuel : Nat) (s : State) (o : Nat)
     (o' : Nat)
     (h_begin : .beginInit o' ∈ (triggerInitT P fuel s o).2) :
-    s.initState o' = .uninitialized := by
-  sorry
+    s.initState o' = .uninitialized :=
+  (beginInit_uninit_ind P fuel).1 s o o' h_begin
 
 /-- `poisonReads` distributes over append. -/
 private lemma poisonReads_append (tr₁ tr₂ : Trace) :
