@@ -221,6 +221,13 @@ theorem InitProps_to_Steps (P : Program) (s s' : State)
 
 /-! ## Backward: Small-Step → Big-Step -/
 
+/-- `Step` is deterministic. -/
+theorem Step_deterministic {P : Program} {c c₁ c₂ : Config}
+    {evt₁ evt₂ : StepEvent}
+    (h₁ : Step P c evt₁ c₁) (h₂ : Step P c evt₂ c₂) :
+    c₁ = c₂ := by
+  cases h₁ <;> cases h₂ <;> simp_all
+
 /-- If a sequence of small steps from a trigger frame completes
     (consuming the frame), the resulting state satisfies `TriggerInit`. -/
 theorem Steps_to_TriggerInit (P : Program) (hWF : P.WellFormed)

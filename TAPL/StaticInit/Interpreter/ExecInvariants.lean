@@ -412,7 +412,22 @@ private lemma initProps_store_ne_none (P : Program) (fuel : Nat)
     (hNU : s.objState o ≠ .uninitialized)
     (hSome : s.store o p ≠ none) :
     (initProps P fuel s o nextIdx props).store o p ≠ none := by
-  sorry
+  induction props generalizing s nextIdx with
+  | nil => simp [initProps, initPropsT]; exact hSome
+  | cons prop rem ih =>
+    rw [initProps_cons_eq]
+    have he_obj := evalInit_preserves_objState P fuel s o prop.init hNU
+    have he_st := evalInit_preserves_store P fuel s o prop.init hNU
+    have hNU' : ((evalInit P fuel s prop.init).1.writeProperty o nextIdx
+        (evalInit P fuel s prop.init).2).objState o ≠ .uninitialized := by
+      simp only [State.writeProperty_objState]; rw [he_obj]; exact hNU
+    apply ih _ _ hNU'
+    by_cases hp : p = nextIdx
+    · subst hp; simp [State.writeProperty_store_self]
+    · rw [State.writeProperty_store_ne_prop _ _ _ _ _ (Ne.symm hp)]
+      rw [show (evalInit P fuel s prop.init).1.store o p = s.store o p from
+        congr_fun he_st p]
+      exact hSome
 
 /-- After `initProps` starting at index `startIdx`, each property index in
     `[startIdx, startIdx + props.length)` has been written to `store`. -/
@@ -421,7 +436,25 @@ private lemma initProps_writes_all (P : Program) (fuel : Nat)
     (hNU : s.objState o ≠ .uninitialized)
     (k : Nat) (hk : k < props.length) :
     (initProps P fuel s o startIdx props).store o (startIdx + k) ≠ none := by
-  sorry
+  induction props generalizing s startIdx k with
+  | nil => simp at hk
+  | cons prop rem ih =>
+    rw [initProps_cons_eq]
+    have he_obj := evalInit_preserves_objState P fuel s o prop.init hNU
+    have he_st := evalInit_preserves_store P fuel s o prop.init hNU
+    have hNU' : ((evalInit P fuel s prop.init).1.writeProperty o startIdx
+        (evalInit P fuel s prop.init).2).objState o ≠ .uninitialized := by
+      simp only [State.writeProperty_objState]; rw [he_obj]; exact hNU
+    cases k with
+    | zero =>
+      simp only [Nat.add_zero]
+      apply initProps_store_ne_none P fuel _ o (startIdx + 1) rem startIdx hNU'
+      simp [State.writeProperty_store_self]
+    | succ k' =>
+      have hk' : k' < rem.length := by simp at hk; omega
+      have : startIdx + (k' + 1) = (startIdx + 1) + k' := by omega
+      rw [this]
+      exact ih _ _ hNU' k' hk'
 
 /-- After `triggerInit` on an uninitialized object, all its properties are written. -/
 lemma triggerInit_writes_all (P : Program) (fuel : Nat)
