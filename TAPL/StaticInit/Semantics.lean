@@ -13,6 +13,8 @@ Key aspects:
 
 The continuation stack makes the call structure explicit, which simplifies
 connecting execution traces to graph structure.
+
+See `BigStep.lean` for the equivalent big-step inductive semantics.
 -/
 import TAPL.StaticInit.Defs
 
@@ -31,6 +33,12 @@ inductive Value where
   | proper
   | poison
   deriving DecidableEq, Repr
+
+/-- Combine two values: poison if either is poison, proper if both are proper. -/
+def Value.combine : Value → Value → Value
+  | .poison, _ => .poison
+  | _, .poison => .poison
+  | .proper, .proper => .proper
 
 /-- Global state during program initialization. -/
 structure State where
@@ -104,76 +112,6 @@ inductive StepEvent where
   | triggerSkip (o : Nat) (st : ObjState)
   deriving DecidableEq, Repr
 
-/-! ## Small-Step Transition Function -/
-
-/-- Take one step. Returns `none` if the stack is empty (terminal). -/
-def step (P : Program) (c : Config) : Option (Config × StepEvent) :=
-  match c.stack with
-  | [] => none
-  | frame :: rest =>
-    match frame with
-    | .trigger o =>
-      match c.state.objState o with
-      | .uninitialized =>
-        let s' := c.state.setObjState o .initializing
-        match P[o]? with
-        | none =>
-          some (⟨s'.setObjState o .initialized, rest⟩, .beginInit o)
-        | some obj =>
-          some (⟨s', .initObj o 0 obj.props :: rest⟩, .beginInit o)
-      | st =>
-        some (⟨c.state, rest⟩, .triggerSkip o st)
-
-    | .initObj o nextIdx props =>
-      match props with
-      | [] =>
-        some (⟨c.state.setObjState o .initialized, rest⟩, .endInit o)
-      | prop :: remaining =>
-        some (⟨c.state,
-               .evalAndWrite o nextIdx prop.init .proper (nextIdx + 1) remaining :: rest⟩,
-              .silent)
-
-    | .evalAndWrite o p accesses v nextIdx remaining =>
-      match accesses with
-      | [] =>
-        let s' := c.state.writeProperty o p v
-        some (⟨s', .initObj o nextIdx remaining :: rest⟩, .silent)
-      | (o', p') :: restAccesses =>
-        match c.state.objState o' with
-        | .uninitialized =>
-          some (⟨c.state,
-                 .trigger o' :: .evalAndWrite o p accesses v nextIdx remaining :: rest⟩,
-                .silent)
-        | _ =>
-          let storeVal := c.state.store o' p'
-          let readVal := match storeVal with
-            | some rv => rv
-            | none => .poison
-          let v' := match v, readVal with
-            | .poison, _ => .poison
-            | _, .poison => .poison
-            | .proper, .proper => .proper
-          let evt := match storeVal with
-            | none => .poisonRead o' p'
-            | some _ => .properRead o' p'
-          some (⟨c.state, .evalAndWrite o p restAccesses v' nextIdx remaining :: rest⟩, evt)
-
-/-! ## Multi-Step Execution -/
-
-/-- Run `n` steps, collecting events. -/
-def steps (P : Program) (c : Config) : Nat → Config × List StepEvent
-  | 0 => (c, [])
-  | n + 1 =>
-    match step P c with
-    | none => (c, [])
-    | some (c', evt) =>
-      let (c'', evts) := steps P c' n
-      (c'', evt :: evts)
-
-/-- Run until the stack is empty (or fuel runs out). -/
-def run (P : Program) (fuel : Nat) (c : Config) : Config × List StepEvent :=
-  steps P c fuel
-
 /-- An initialization order is a permutation of the program's object indices. -/
 structure InitOrder (P : Program) where
   order : List Nat
@@ -182,26 +120,6 @@ structure InitOrder (P : Program) where
 /-- The initial configuration for a given init order. -/
 def initConfig (ord : InitOrder P) : Config :=
   ⟨State.initial, ord.order.map .trigger⟩
-
-/-- Execute a program with a given init order. -/
-def execute (P : Program) (ord : InitOrder P) : State :=
-  let fuel := P.length * (P.length + 1) * 10
-  (run P fuel (initConfig ord)).1.state
-
-/-! ## Poison Read Predicates -/
-
-/-- Whether a poison read of `(o, p)` occurs during execution. -/
-def hasPoisonRead (P : Program) (ord : InitOrder P)
-    (o : Nat) (p : Nat) : Prop :=
-  ∃ fuel, .poisonRead o p ∈ (run P fuel (initConfig ord)).2
-
-/-- A property may have a poison read under some init order. -/
-def mayBeUninitialized (P : Program) (o : Nat) (p : Nat) : Prop :=
-  ∃ ord : InitOrder P, hasPoisonRead P ord o p
-
-/-- A property is always initialized if no init order produces a poison read. -/
-def alwaysInitialized (P : Program) (o : Nat) (p : Nat) : Prop :=
-  ∀ ord : InitOrder P, ¬hasPoisonRead P ord o p
 
 /-! ## Inductive Step Relation -/
 
@@ -265,8 +183,35 @@ inductive Step (P : Program) : Config → StepEvent → Config → Prop where
       (hStore : s.store o' p' = some rv) :
       Step P ⟨s, .evalAndWrite o p ((o', p') :: restAccesses) v nextIdx remaining :: rest⟩
         (.properRead o' p')
-        ⟨s, .evalAndWrite o p restAccesses (match v, rv with
-          | .poison, _ => .poison | _, .poison => .poison
-          | .proper, .proper => .proper) nextIdx remaining :: rest⟩
+        ⟨s, .evalAndWrite o p restAccesses (v.combine rv) nextIdx remaining :: rest⟩
+
+/-! ## Multi-Step Relation -/
+
+/-- The reflexive-transitive closure of `Step`. -/
+inductive Steps (P : Program) : Config → Config → Prop where
+  | refl (c : Config) : Steps P c c
+  | step (c c' c'' : Config) (evt : StepEvent)
+      (hStep : Step P c evt c') (hRest : Steps P c' c'') :
+      Steps P c c''
+
+/-- A step event is reachable from a configuration if some sequence of
+    steps passes through a transition labelled with that event. -/
+def Reachable (P : Program) (c : Config) (evt : StepEvent) : Prop :=
+  ∃ c' c'', Steps P c c' ∧ Step P c' evt c''
+
+/-! ## Poison Read Predicates -/
+
+/-- Whether a poison read of `(o, p)` occurs during execution. -/
+def hasPoisonRead (P : Program) (ord : InitOrder P)
+    (o : Nat) (p : Nat) : Prop :=
+  Reachable P (initConfig ord) (.poisonRead o p)
+
+/-- A property may have a poison read under some init order. -/
+def mayBeUninitialized (P : Program) (o : Nat) (p : Nat) : Prop :=
+  ∃ ord : InitOrder P, hasPoisonRead P ord o p
+
+/-- A property is always initialized if no init order produces a poison read. -/
+def alwaysInitialized (P : Program) (o : Nat) (p : Nat) : Prop :=
+  ∀ ord : InitOrder P, ¬hasPoisonRead P ord o p
 
 end TAPL.StaticInit

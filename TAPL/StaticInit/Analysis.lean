@@ -9,6 +9,10 @@ semantics.
 The analysis is **sound**: if no mixed-edge cycle passes through property
 `(o, p)`, then no execution order ever produces a **poison read** of `(o, p)`.
 
+The proof strategy bridges three layers:
+  small-step semantics ↔ big-step semantics ↔ big-step interpreter
+using `SmallBigAgreement.lean` and `InterpBigAgreement.lean`.
+
 ## Completeness
 
 The analysis is NOT complete: it may flag properties as "potentially
@@ -16,7 +20,8 @@ uninitialized" even when they are always properly initialized.
 -/
 import TAPL.StaticInit.Trace
 import TAPL.StaticInit.TriggerCycleBridge
-import TAPL.StaticInit.Agreement
+import TAPL.StaticInit.SmallBigAgreement
+import TAPL.StaticInit.InterpBigAgreement
 
 namespace TAPL.StaticInit
 

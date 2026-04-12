@@ -248,83 +248,66 @@ example : (executeT exPropagationProg ⟨[0, 1, 2],
     [(1, 0)] := by
   native_decide
 
-example : (execute exPropagationProg ⟨[0, 1, 2],
-    by native_decide⟩).store 0 0 = some .poison := by
+example : (executeT exPropagationProg ⟨[0, 1, 2],
+    by native_decide⟩).1.store 0 0 = some .poison := by
   native_decide
 
-/-! ### Small-step poison read validation -/
+/-! ### Poison read validation -/
 
-private def poisonReadsOf (evts : List StepEvent) : List (Nat × Nat) :=
-  evts.filterMap fun
-    | .poisonRead o p => some (o, p)
-    | _ => none
-
--- Small-step: mutual dependency has poison read of (0, 0)
-example : poisonReadsOf (run exMutualProg 100 (initConfig
-    (P := exMutualProg) ⟨[0, 1],
-      by native_decide⟩)).2
+-- Mutual dependency has poison read of (0, 0)
+example : (executeT exMutualProg ⟨[0, 1],
+    by native_decide⟩).2.poisonReads
     = [(0, 0)] := by native_decide
 
--- Small-step: safe program has no poison reads (either order)
-example : poisonReadsOf (run exSafeProg 100 (initConfig
-    (P := exSafeProg) ⟨[0, 1],
-      by native_decide⟩)).2
+-- Safe program has no poison reads (either order)
+example : (executeT exSafeProg ⟨[0, 1],
+    by native_decide⟩).2.poisonReads
     = [] := by native_decide
 
-example : poisonReadsOf (run exSafeProg 100 (initConfig
-    (P := exSafeProg) ⟨[1, 0],
-      by native_decide⟩)).2
+example : (executeT exSafeProg ⟨[1, 0],
+    by native_decide⟩).2.poisonReads
     = [] := by native_decide
 
--- Small-step: asymmetric — order [0,1] has poison read, order [1,0] doesn't
-example : poisonReadsOf (run exAsymProg 100 (initConfig
-    (P := exAsymProg) ⟨[0, 1],
-      by native_decide⟩)).2
+-- Asymmetric — order [0,1] has poison read, order [1,0] doesn't
+example : (executeT exAsymProg ⟨[0, 1],
+    by native_decide⟩).2.poisonReads
     = [(0, 0)] := by native_decide
 
-example : poisonReadsOf (run exAsymProg 100 (initConfig
-    (P := exAsymProg) ⟨[1, 0],
-      by native_decide⟩)).2
+example : (executeT exAsymProg ⟨[1, 0],
+    by native_decide⟩).2.poisonReads
     = [] := by native_decide
 
--- Small-step: three-object chain
-example : poisonReadsOf (run exChainProg 200 (initConfig
-    (P := exChainProg) ⟨[0, 1, 2],
-      by native_decide⟩)).2
+-- Three-object chain
+example : (executeT exChainProg ⟨[0, 1, 2],
+    by native_decide⟩).2.poisonReads
     = [(0, 0)] := by native_decide
 
--- Small-step: mutual safe (both orders safe)
-example : poisonReadsOf (run exMutualSafe 100 (initConfig
-    (P := exMutualSafe) ⟨[0, 1],
-      by native_decide⟩)).2
+-- Mutual safe (both orders safe)
+example : (executeT exMutualSafe ⟨[0, 1],
+    by native_decide⟩).2.poisonReads
     = [] := by native_decide
 
-example : poisonReadsOf (run exMutualSafe 100 (initConfig
-    (P := exMutualSafe) ⟨[1, 0],
-      by native_decide⟩)).2
+example : (executeT exMutualSafe ⟨[1, 0],
+    by native_decide⟩).2.poisonReads
     = [] := by native_decide
 
--- Small-step: mutual unsafe (both orders hit a poison read)
-example : poisonReadsOf (run exMutualUnsafe 100 (initConfig
-    (P := exMutualUnsafe) ⟨[0, 1],
-      by native_decide⟩)).2
+-- Mutual unsafe (both orders hit a poison read)
+example : (executeT exMutualUnsafe ⟨[0, 1],
+    by native_decide⟩).2.poisonReads
     = [(0, 1)] := by native_decide
 
-example : poisonReadsOf (run exMutualUnsafe 100 (initConfig
-    (P := exMutualUnsafe) ⟨[1, 0],
-      by native_decide⟩)).2
+example : (executeT exMutualUnsafe ⟨[1, 0],
+    by native_decide⟩).2.poisonReads
     = [(1, 1)] := by native_decide
 
--- Small-step: cascade — two poison reads of (0, 1)
-example : poisonReadsOf (run exCascadeProg 200 (initConfig
-    (P := exCascadeProg) ⟨[0, 1, 2],
-      by native_decide⟩)).2
+-- Cascade — two poison reads of (0, 1)
+example : (executeT exCascadeProg ⟨[0, 1, 2],
+    by native_decide⟩).2.poisonReads
     = [(0, 1), (0, 1)] := by native_decide
 
--- Small-step: propagation — only (1, 0) is a direct poison read
-example : poisonReadsOf (run exPropagationProg 200 (initConfig
-    (P := exPropagationProg) ⟨[0, 1, 2],
-      by native_decide⟩)).2
+-- Propagation — only (1, 0) is a direct poison read
+example : (executeT exPropagationProg ⟨[0, 1, 2],
+    by native_decide⟩).2.poisonReads
     = [(1, 0)] := by native_decide
 
 end TAPL.StaticInit

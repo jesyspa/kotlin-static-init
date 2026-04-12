@@ -2,12 +2,9 @@
 # Static Initialization Analysis — Fuel-Based Interpreter
 
 A computable fuel-based interpreter for concrete program execution and
-`native_decide` proofs in examples. This is **not** used in any theorem
-proofs — those use the small-step semantics in `Semantics.lean`.
-
-The two semantics are intentionally kept separate: the small-step semantics
-is the source of truth for the analysis theorems, while this interpreter
-exists purely for executable examples.
+`native_decide` proofs in examples. The interpreter mirrors the big-step
+inductive semantics in `BigStep.lean`; agreement between them is proved
+in `InterpBigAgreement.lean`.
 -/
 import TAPL.StaticInit.Semantics
 
@@ -16,8 +13,8 @@ namespace TAPL.StaticInit
 /-! ## Fuel-Based Interpreter
 
 Mutually recursive evaluation functions with a fuel parameter for
-termination. These mirror the small-step semantics but are structured
-as a big-step interpreter for efficient computation. -/
+termination. These mirror the big-step inductive semantics in
+`BigStep.lean` but are computable for efficient execution. -/
 
 mutual
   /-- Evaluate a property initializer (list of accesses). Returns updated
@@ -33,11 +30,7 @@ mutual
         | some v => v
         | none => .poison
       let (s'', restVal) := evalInit P fuel s' rest
-      let v := match readVal, restVal with
-        | .poison, _ => .poison
-        | _, .poison => .poison
-        | .proper, .proper => .proper
-      (s'', v)
+      (s'', readVal.combine restVal)
 
   /-- Trigger initialization of object `o` if it hasn't started yet. -/
   def triggerInit (P : Program) (fuel : Nat) (s : State) (o : Nat) :
@@ -68,8 +61,7 @@ end
 
 /-! ## Traced Interpreter
 
-Instrumented versions that record a trace of `StepEvent`s matching the
-small-step semantics. -/
+Instrumented versions that record a trace of `StepEvent`s. -/
 
 /-- An execution trace is a list of step events. -/
 abbrev Trace := List StepEvent
@@ -97,11 +89,7 @@ mutual
         | none => StepEvent.poisonRead o p
         | some _ => StepEvent.properRead o p
       let (s'', restVal, tr₂) := evalInitT P fuel s' rest
-      let v := match readVal, restVal with
-        | .poison, _ => .poison
-        | _, .poison => .poison
-        | .proper, .proper => .proper
-      (s'', v, tr₁ ++ [evt] ++ tr₂)
+      (s'', readVal.combine restVal, tr₁ ++ [evt] ++ tr₂)
 
   /-- Instrumented `triggerInit`: returns `(state, trace)`. -/
   def triggerInitT (P : Program) (fuel : Nat) (s : State) (o : Nat) :
