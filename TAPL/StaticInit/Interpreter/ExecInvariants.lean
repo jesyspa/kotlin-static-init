@@ -16,22 +16,22 @@ lemma triggerInit_initialized (P : Program) (fuel : Nat) (s : State)
     (o : Nat) (hInit : s.objState o = .initialized) :
     triggerInit P fuel s o = s := by
   cases fuel with
-  | zero => simp [triggerInit]
-  | succ n => simp [triggerInit, hInit]
+  | zero => simp [triggerInit, triggerInitT]
+  | succ n => simp [triggerInit, triggerInitT, hInit]
 
 /-- `triggerInit` is a no-op on objects currently being initialized. -/
 lemma triggerInit_initializing (P : Program) (fuel : Nat) (s : State)
     (o : Nat) (hInit : s.objState o = .initializing) :
     triggerInit P fuel s o = s := by
   cases fuel with
-  | zero => simp [triggerInit]
-  | succ n => simp [triggerInit, hInit]
+  | zero => simp [triggerInit, triggerInitT]
+  | succ n => simp [triggerInit, triggerInitT, hInit]
 
 /-- Evaluating a literal initializer (no accesses) returns `proper` and
     doesn't change state. -/
 lemma evalInit_nil (P : Program) (fuel : Nat) (s : State) :
     evalInit P fuel s [] = (s, .proper) := by
-  simp [evalInit]
+  simp [evalInit, evalInitT]
 
 /-! ## State Manipulation Lemmas -/
 
@@ -69,13 +69,14 @@ private lemma initProps_cons_eq (P : Program) (fuel : Nat) (s : State) (o : Nat)
     (nextIdx : Nat) (prop : PropDecl) (rest : List PropDecl) :
     initProps P fuel s o nextIdx (prop :: rest) =
       initProps P fuel ((evalInit P fuel s prop.init).1.writeProperty o nextIdx
-        (evalInit P fuel s prop.init).2) o (nextIdx + 1) rest := by simp [initProps]
+        (evalInit P fuel s prop.init).2) o (nextIdx + 1) rest := by
+  simp [initProps, initPropsT, evalInit]
 
 private lemma evalInit_cons_fst (P : Program) (fuel : Nat) (s : State)
     (o : Nat) (p : Nat) (rest : List PropAccess) :
     (evalInit P fuel s ((o, p) :: rest)).1 =
       (evalInit P fuel (triggerInit P fuel s o) rest).1 := by
-  simp [evalInit]
+  simp [evalInit, evalInitT, triggerInit]
 
 /-- Combined preservation: execution functions preserve `objState o` for
     non-uninitialized `o`, and preserve `store o` for non-uninitialized `o`. -/
@@ -168,7 +169,7 @@ lemma triggerInit_writes_all (P : Program) (fuel : Nat)
     (hUninit : s.objState o = .uninitialized) (hFind : P[o]? = some obj)
     (k : Nat) (hk : k < obj.props.length) :
     (triggerInit P (fuel + 1) s o).store o k ≠ none := by
-  simp only [triggerInit, hUninit, hFind, State.setObjState_store]
+  simp only [triggerInit, triggerInitT, hUninit, hFind, State.setObjState_store]
   have : 0 + k = k := by omega
   rw [← this]
   exact initProps_writes_all P fuel _ o 0 obj.props (by simp) k hk

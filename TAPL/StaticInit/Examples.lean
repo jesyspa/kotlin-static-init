@@ -24,9 +24,7 @@ def exLitProg : Program := prog[
     val x
 ]
 
-example : (executeT exLitProg ⟨[0], by native_decide⟩).2.poisonReads =
-    [] := by
-  native_decide
+example : exLitProg.poisonReadsFor [0] = [] := by native_decide
 
 /-!
 ### Example 2: Mutual dependency (cycle → poison read)
@@ -44,10 +42,7 @@ def exMutualProg : Program := prog[
     val b := A.a
 ]
 
-example : (executeT exMutualProg ⟨[0, 1],
-    by native_decide⟩).2.poisonReads =
-    [(0, 0)] := by
-  native_decide
+example : exMutualProg.poisonReadsFor [0, 1] = [(0, 0)] := by native_decide
 
 /-!
 ### Example 3: Asymmetric dependency (one poison read)
@@ -67,15 +62,8 @@ def exAsymProg : Program := prog[
     val d := A.a
 ]
 
-example : (executeT exAsymProg ⟨[0, 1],
-    by native_decide⟩).2.poisonReads =
-    [(0, 0)] := by
-  native_decide
-
-example : (executeT exAsymProg ⟨[1, 0],
-    by native_decide⟩).2.poisonReads =
-    [] := by
-  native_decide
+example : exAsymProg.poisonReadsFor [0, 1] = [(0, 0)] := by native_decide
+example : exAsymProg.poisonReadsFor [1, 0] = [] := by native_decide
 
 /-!
 ### Example 4: Three-object chain (transitive cycle)
@@ -93,10 +81,7 @@ def exChainProg : Program := prog[
   object C  val c := A.a
 ]
 
-example : (executeT exChainProg ⟨[0, 1, 2],
-    by native_decide⟩).2.poisonReads =
-    [(0, 0)] := by
-  native_decide
+example : exChainProg.poisonReadsFor [0, 1, 2] = [(0, 0)] := by native_decide
 
 /-!
 ### Example 5: No dependencies (safe program)
@@ -112,13 +97,8 @@ def exSafeProg : Program := prog[
   object B  val b
 ]
 
-example : (executeT exSafeProg ⟨[0, 1],
-    by native_decide⟩).2.poisonReads = [] := by
-  native_decide
-
-example : (executeT exSafeProg ⟨[1, 0],
-    by native_decide⟩).2.poisonReads = [] := by
-  native_decide
+example : exSafeProg.poisonReadsFor [0, 1] = [] := by native_decide
+example : exSafeProg.poisonReadsFor [1, 0] = [] := by native_decide
 
 /-!
 ### Example 6: Mutual references, both safe
@@ -138,13 +118,8 @@ def exMutualSafe : Program := prog[
     val b2 := A.a1
 ]
 
-example : (executeT exMutualSafe ⟨[0, 1],
-    by native_decide⟩).2.poisonReads = [] := by
-  native_decide
-
-example : (executeT exMutualSafe ⟨[1, 0],
-    by native_decide⟩).2.poisonReads = [] := by
-  native_decide
+example : exMutualSafe.poisonReadsFor [0, 1] = [] := by native_decide
+example : exMutualSafe.poisonReadsFor [1, 0] = [] := by native_decide
 
 /-!
 ### Mutual unsafe
@@ -164,15 +139,8 @@ def exMutualUnsafe : Program := prog[
     val b2
 ]
 
-example : (executeT exMutualUnsafe ⟨[0, 1],
-    by native_decide⟩).2.poisonReads =
-    [(0, 1)] := by
-  native_decide
-
-example : (executeT exMutualUnsafe ⟨[1, 0],
-    by native_decide⟩).2.poisonReads =
-    [(1, 1)] := by
-  native_decide
+example : exMutualUnsafe.poisonReadsFor [0, 1] = [(0, 1)] := by native_decide
+example : exMutualUnsafe.poisonReadsFor [1, 0] = [(1, 1)] := by native_decide
 
 /-!
 ### Example 7: Which property of the target you read matters
@@ -192,15 +160,8 @@ def exWhichPropProg : Program := prog[
     val late
 ]
 
-example : (executeT exWhichPropProg ⟨[0, 1],
-    by native_decide⟩).2.poisonReads =
-    [(0, 0)] := by
-  native_decide
-
-example : (executeT exWhichPropProg ⟨[1, 0],
-    by native_decide⟩).2.poisonReads =
-    [(1, 2)] := by
-  native_decide
+example : exWhichPropProg.poisonReadsFor [0, 1] = [(0, 0)] := by native_decide
+example : exWhichPropProg.poisonReadsFor [1, 0] = [(1, 2)] := by native_decide
 
 /-!
 ### Example 8: Cascade
@@ -223,9 +184,7 @@ def exCascadeProg : Program := prog[
     val c := A.a2
 ]
 
-example : (executeT exCascadeProg ⟨[0, 1, 2],
-    by native_decide⟩).2.poisonReads =
-    [(0, 1), (0, 1)] := by
+example : exCascadeProg.poisonReadsFor [0, 1, 2] = [(0, 1), (0, 1)] := by
   native_decide
 
 /-! ### Counterexample: poison propagation
@@ -243,71 +202,10 @@ def exPropagationProg : Program := prog[
   object C  val c := B.b
 ]
 
-example : (executeT exPropagationProg ⟨[0, 1, 2],
-    by native_decide⟩).2.poisonReads =
-    [(1, 0)] := by
+example : exPropagationProg.poisonReadsFor [0, 1, 2] = [(1, 0)] := by
   native_decide
 
-example : (executeT exPropagationProg ⟨[0, 1, 2],
-    by native_decide⟩).1.store 0 0 = some .poison := by
+example : (exPropagationProg.stateFor [0, 1, 2]).store 0 0 = some .poison := by
   native_decide
-
-/-! ### Poison read validation -/
-
--- Mutual dependency has poison read of (0, 0)
-example : (executeT exMutualProg ⟨[0, 1],
-    by native_decide⟩).2.poisonReads
-    = [(0, 0)] := by native_decide
-
--- Safe program has no poison reads (either order)
-example : (executeT exSafeProg ⟨[0, 1],
-    by native_decide⟩).2.poisonReads
-    = [] := by native_decide
-
-example : (executeT exSafeProg ⟨[1, 0],
-    by native_decide⟩).2.poisonReads
-    = [] := by native_decide
-
--- Asymmetric — order [0,1] has poison read, order [1,0] doesn't
-example : (executeT exAsymProg ⟨[0, 1],
-    by native_decide⟩).2.poisonReads
-    = [(0, 0)] := by native_decide
-
-example : (executeT exAsymProg ⟨[1, 0],
-    by native_decide⟩).2.poisonReads
-    = [] := by native_decide
-
--- Three-object chain
-example : (executeT exChainProg ⟨[0, 1, 2],
-    by native_decide⟩).2.poisonReads
-    = [(0, 0)] := by native_decide
-
--- Mutual safe (both orders safe)
-example : (executeT exMutualSafe ⟨[0, 1],
-    by native_decide⟩).2.poisonReads
-    = [] := by native_decide
-
-example : (executeT exMutualSafe ⟨[1, 0],
-    by native_decide⟩).2.poisonReads
-    = [] := by native_decide
-
--- Mutual unsafe (both orders hit a poison read)
-example : (executeT exMutualUnsafe ⟨[0, 1],
-    by native_decide⟩).2.poisonReads
-    = [(0, 1)] := by native_decide
-
-example : (executeT exMutualUnsafe ⟨[1, 0],
-    by native_decide⟩).2.poisonReads
-    = [(1, 1)] := by native_decide
-
--- Cascade — two poison reads of (0, 1)
-example : (executeT exCascadeProg ⟨[0, 1, 2],
-    by native_decide⟩).2.poisonReads
-    = [(0, 1), (0, 1)] := by native_decide
-
--- Propagation — only (1, 0) is a direct poison read
-example : (executeT exPropagationProg ⟨[0, 1, 2],
-    by native_decide⟩).2.poisonReads
-    = [(1, 0)] := by native_decide
 
 end TAPL.StaticInit

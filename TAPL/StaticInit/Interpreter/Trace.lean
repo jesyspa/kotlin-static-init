@@ -1,8 +1,7 @@
 /-
-# Static Initialization Analysis — Trace Agreement
+# Static Initialization Analysis — Trace Lemmas
 
-Proves that the traced fuel-based interpreter (`evalInitT`, `triggerInitT`,
-`initPropsT`) computes the same states and values as the untraced version.
+Properties of execution traces produced by the fuel-based interpreter.
 
 The trace types and interpreter are in `Interpreter/Interpreter.lean`.
 -/
@@ -15,26 +14,27 @@ instance : Inhabited PropDecl := ⟨{ init := [] }⟩
 
 /-! ## Agreement with Untraced Evaluation
 
-The traced functions compute the same states and values as the originals. -/
+The untraced wrappers are defined as projections of the traced versions,
+so agreement is definitional. -/
 
 theorem triggerInitT_state (P : Program) (fuel : Nat) (s : State) (o : Nat) :
     (triggerInitT P fuel s o).1 = triggerInit P fuel s o := by
-  sorry
+  simp [triggerInit]
 
 theorem evalInitT_state (P : Program) (fuel : Nat) (s : State)
     (accs : List PropAccess) :
     (evalInitT P fuel s accs).1 = (evalInit P fuel s accs).1 := by
-  sorry
+  simp [evalInit]
 
 theorem evalInitT_value (P : Program) (fuel : Nat) (s : State)
     (accs : List PropAccess) :
     (evalInitT P fuel s accs).2.1 = (evalInit P fuel s accs).2 := by
-  sorry
+  simp [evalInit]
 
 theorem initPropsT_state (P : Program) (fuel : Nat) (s : State) (o : Nat)
     (nextIdx : Nat) (props : List PropDecl) :
     (initPropsT P fuel s o nextIdx props).1 = initProps P fuel s o nextIdx props := by
-  sorry
+  simp [initProps]
 
 /-! ## Key Trace Lemmas -/
 
