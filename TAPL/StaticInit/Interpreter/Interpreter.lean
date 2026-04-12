@@ -32,22 +32,17 @@ def Trace.poisonReads (tr : Trace) : List (Nat × Nat) :=
     | _ => none
 
 mutual
-  /-- Instrumented `evalInit`: returns `(state, value, trace)`. -/
+  /-- Instrumented `evalInit`: returns `(state, trace)`. -/
   def evalInitT (P : Program) (fuel : Nat) (s : State)
-      (accesses : List PropAccess) : State × Value × Trace :=
+      (accesses : List PropAccess) : State × Trace :=
     match accesses with
-    | [] => (s, .proper, [])
+    | [] => (s, [])
     | (o, p) :: rest =>
       let (s', tr₁) := triggerInitT P fuel s o
-      let storeVal := s'.store o p
-      let readVal := match storeVal with
-        | some v => v
-        | none => .poison
-      let evt := match storeVal with
-        | none => StepEvent.poisonRead o p
-        | some _ => StepEvent.properRead o p
-      let (s'', restVal, tr₂) := evalInitT P fuel s' rest
-      (s'', readVal.combine restVal, tr₁ ++ [evt] ++ tr₂)
+      let evt := if s'.propertyWritten o p then StepEvent.properRead o p
+                 else StepEvent.poisonRead o p
+      let (s'', tr₂) := evalInitT P fuel s' rest
+      (s'', tr₁ ++ [evt] ++ tr₂)
 
   /-- Instrumented `triggerInit`: returns `(state, trace)`. -/
   def triggerInitT (P : Program) (fuel : Nat) (s : State) (o : Nat) :
@@ -55,23 +50,23 @@ mutual
     match fuel with
     | 0 => (s, [])
     | fuel + 1 =>
-      match s.objState o with
+      match s.initState o with
       | .uninitialized =>
-        let s := s.setObjState o .initializing
+        let s := s.beginInit o
         let (s, initTrace) := match P[o]? with
           | none => (s, [])
           | some obj => initPropsT P fuel s o 0 obj.props
-        (s.setObjState o .initialized,
+        (s.finishInit o,
          [.beginInit o] ++ initTrace ++ [.endInit o])
-      | st => (s, [.triggerSkip o st])
+      | _ => (s, [.triggerSkip o])
 
   /-- Instrumented `initProps`: returns `(state, trace)`. -/
   def initPropsT (P : Program) (fuel : Nat) (s : State) (o : Nat)
       (nextIdx : Nat) : List PropDecl → State × Trace
     | [] => (s, [])
     | prop :: rest =>
-      let (s', v, evalTr) := evalInitT P fuel s prop.init
-      let s' := s'.writeProperty o nextIdx v
+      let (s', evalTr) := evalInitT P fuel s prop.init
+      let s' := s'.advanceInit o nextIdx
       let (s'', restTr) := initPropsT P fuel s' o (nextIdx + 1) rest
       (s'', evalTr ++ restTr)
 end
@@ -80,11 +75,10 @@ end
 
 Convenience definitions that drop the trace, preserving the untraced API. -/
 
-/-- Evaluate a property initializer, returning only state and value. -/
+/-- Evaluate a property initializer, returning only the final state. -/
 def evalInit (P : Program) (fuel : Nat) (s : State)
-    (accesses : List PropAccess) : State × Value :=
-  let (s', v, _) := evalInitT P fuel s accesses
-  (s', v)
+    (accesses : List PropAccess) : State :=
+  (evalInitT P fuel s accesses).1
 
 /-- Trigger initialization of object `o`, returning only the final state. -/
 def triggerInit (P : Program) (fuel : Nat) (s : State) (o : Nat) :
@@ -105,17 +99,10 @@ def executeT (P : Program) (ord : InitOrder P) : State × Trace :=
       (s', acc.2 ++ tr))
     (State.initial, [])
 
-/-- Poison reads when executing `P` in the given order. The permutation
-    proof is discharged automatically by `native_decide`. -/
+/-- Poison reads when executing `P` in the given order. -/
 def Program.poisonReadsFor (P : Program) (order : List Nat)
     (h : order.Perm (List.range P.length) := by native_decide) :
     List (Nat × Nat) :=
   (executeT P ⟨order, h⟩).2.poisonReads
-
-/-- Final state when executing `P` in the given order. -/
-def Program.stateFor (P : Program) (order : List Nat)
-    (h : order.Perm (List.range P.length) := by native_decide) :
-    State :=
-  (executeT P ⟨order, h⟩).1
 
 end TAPL.StaticInit
