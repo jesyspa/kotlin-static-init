@@ -6,10 +6,10 @@ mixed paths, and the `hasMutualTriggerCycle ↔ hasMutualTrigger` equivalence.
 
 Note: these results characterize a necessary condition for deadlock under
 concurrent lazy initialization, but the current formalization has no
-concurrency model.  See `Graph.lean` for discussion.
+concurrency model.  See `Graph/Graph.lean` for discussion.
 -/
-import TAPL.StaticInit.GraphMembership
-import TAPL.StaticInit.PathLemmas
+import TAPL.StaticInit.Graph.Membership
+import TAPL.StaticInit.Graph.PathLemmas
 
 namespace TAPL.StaticInit
 

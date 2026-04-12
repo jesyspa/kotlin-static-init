@@ -4,7 +4,7 @@
 `MixedPath` combinators, happens-before path constructions within objects,
 and cycle-composition helpers.
 -/
-import TAPL.StaticInit.GraphMembership
+import TAPL.StaticInit.Graph.Membership
 
 namespace TAPL.StaticInit
 

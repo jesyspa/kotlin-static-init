@@ -5,8 +5,8 @@ Proves that the fuel-based interpreter (`triggerInit`, `evalInit`, `initProps`)
 computes exactly the states described by the big-step inductive semantics
 (`TriggerInit`, `EvalInit`, `InitProps`), given sufficient fuel.
 -/
-import TAPL.StaticInit.BigStep
-import TAPL.StaticInit.ExecInvariants
+import TAPL.StaticInit.Semantics.BigStep
+import TAPL.StaticInit.Interpreter.ExecInvariants
 
 namespace TAPL.StaticInit
 

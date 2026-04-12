@@ -11,17 +11,17 @@ The analysis is **sound**: if no mixed-edge cycle passes through property
 
 The proof strategy bridges three layers:
   small-step semantics ↔ big-step semantics ↔ big-step interpreter
-using `SmallBigAgreement.lean` and `InterpBigAgreement.lean`.
+using `Agreement/SmallBig.lean` and `Agreement/InterpBig.lean`.
 
 ## Completeness
 
 The analysis is NOT complete: it may flag properties as "potentially
 uninitialized" even when they are always properly initialized.
 -/
-import TAPL.StaticInit.Trace
-import TAPL.StaticInit.TriggerCycleBridge
-import TAPL.StaticInit.SmallBigAgreement
-import TAPL.StaticInit.InterpBigAgreement
+import TAPL.StaticInit.Interpreter.Trace
+import TAPL.StaticInit.Graph.TriggerCycleBridge
+import TAPL.StaticInit.Agreement.SmallBig
+import TAPL.StaticInit.Agreement.InterpBig
 
 namespace TAPL.StaticInit
 

@@ -2,14 +2,14 @@
 # Static Initialization Analysis — Big-Step Inductive Semantics
 
 Inductive big-step semantics for object initialization. These mirror the
-structure of the fuel-based interpreter in `Interpreter.lean` but are
+structure of the fuel-based interpreter in `Interpreter/Interpreter.lean` but are
 defined as inductive propositions, suitable for equational reasoning and
 structural induction.
 
-The bridge to the small-step semantics is in `SmallBigAgreement.lean`;
-the bridge to the fuel-based interpreter is in `InterpBigAgreement.lean`.
+The bridge to the small-step semantics is in `Agreement/SmallBig.lean`;
+the bridge to the fuel-based interpreter is in `Agreement/InterpBig.lean`.
 -/
-import TAPL.StaticInit.Semantics
+import TAPL.StaticInit.Semantics.SmallStep
 
 namespace TAPL.StaticInit
 

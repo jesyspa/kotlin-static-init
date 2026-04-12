@@ -5,7 +5,7 @@ Proves that the small-step operational semantics (`Step`, `Steps`) and the
 big-step inductive semantics (`TriggerInit`, `EvalInit`, `InitProps`) describe
 the same state transitions.
 -/
-import TAPL.StaticInit.BigStep
+import TAPL.StaticInit.Semantics.BigStep
 
 namespace TAPL.StaticInit
 

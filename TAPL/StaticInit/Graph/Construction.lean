@@ -24,7 +24,7 @@ from the paper for the simplified case of objects with val properties.
 - For each distinct object `i'` that object `i` accesses, add
   `endInit i' →ₘ qualifier i` (may-happen-before)
 -/
-import TAPL.StaticInit.Graph
+import TAPL.StaticInit.Graph.Graph
 
 namespace TAPL.StaticInit
 

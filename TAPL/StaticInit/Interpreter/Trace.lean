@@ -4,10 +4,10 @@
 Proves that the traced fuel-based interpreter (`evalInitT`, `triggerInitT`,
 `initPropsT`) computes the same states and values as the untraced version.
 
-The trace types and interpreter are in `Interpreter.lean`.
+The trace types and interpreter are in `Interpreter/Interpreter.lean`.
 -/
-import TAPL.StaticInit.ExecInvariants
-import TAPL.StaticInit.TriggerCycleBridge
+import TAPL.StaticInit.Interpreter.ExecInvariants
+import TAPL.StaticInit.Graph.TriggerCycleBridge
 
 namespace TAPL.StaticInit
 

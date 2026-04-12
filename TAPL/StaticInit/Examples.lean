@@ -5,7 +5,7 @@ Concrete programs illustrating the initialization analysis, with Kotlin code
 in comments showing the corresponding real-world scenario.  Each program is
 paired with `native_decide` proofs about its traced execution.
 -/
-import TAPL.StaticInit.Interpreter
+import TAPL.StaticInit.Interpreter.Interpreter
 import TAPL.StaticInit.Syntax
 
 namespace TAPL.StaticInit

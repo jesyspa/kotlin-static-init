@@ -4,8 +4,8 @@
 State manipulation lemmas, preservation of `objState` and `store` through
 `triggerInit`/`evalInit`/`initProps`, and the `initProps_writes_all` result.
 -/
-import TAPL.StaticInit.Construction
-import TAPL.StaticInit.Interpreter
+import TAPL.StaticInit.Graph.Construction
+import TAPL.StaticInit.Interpreter.Interpreter
 
 namespace TAPL.StaticInit
 

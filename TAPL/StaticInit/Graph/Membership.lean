@@ -5,7 +5,7 @@ Lemmas establishing that edges produced by `buildGraph` are present in the
 dependency graph: access edges, may-happen-before edges, and happens-before
 edges (qualifier→first, consecutive, last→endInit).
 -/
-import TAPL.StaticInit.Construction
+import TAPL.StaticInit.Graph.Construction
 
 namespace TAPL.StaticInit
 

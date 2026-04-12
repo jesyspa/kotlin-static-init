@@ -14,7 +14,7 @@ Key aspects:
 The continuation stack makes the call structure explicit, which simplifies
 connecting execution traces to graph structure.
 
-See `BigStep.lean` for the equivalent big-step inductive semantics.
+See `Semantics/BigStep.lean` for the equivalent big-step inductive semantics.
 -/
 import TAPL.StaticInit.Defs
 

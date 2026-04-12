@@ -3,10 +3,10 @@
 
 A computable fuel-based interpreter for concrete program execution and
 `native_decide` proofs in examples. The interpreter mirrors the big-step
-inductive semantics in `BigStep.lean`; agreement between them is proved
-in `InterpBigAgreement.lean`.
+inductive semantics in `Semantics/BigStep.lean`; agreement between them is proved
+in `Agreement/InterpBig.lean`.
 -/
-import TAPL.StaticInit.Semantics
+import TAPL.StaticInit.Semantics.SmallStep
 
 namespace TAPL.StaticInit
 
@@ -14,7 +14,7 @@ namespace TAPL.StaticInit
 
 Mutually recursive evaluation functions with a fuel parameter for
 termination. These mirror the big-step inductive semantics in
-`BigStep.lean` but are computable for efficient execution. -/
+`Semantics/BigStep.lean` but are computable for efficient execution. -/
 
 mutual
   /-- Evaluate a property initializer (list of accesses). Returns updated
